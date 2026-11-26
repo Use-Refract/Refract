@@ -53,8 +53,8 @@ verification fail (checked). `--deep` does not look at signatures of code under 
 `verify-app.sh` also verifies each Mach-O, scanning the whole bundle the same way (see "Signing and
 notarization" below).
 
-**Same data folder as `refract local`.** The app sets no `REFRACT_DATA_DIR` (and drops the
-variables `refract local` refuses), so the server uses `~/Library/Application Support/Refract`.
+**Same data folder as `refract local`.** The standard app drops `REFRACT_DATA_DIR` and the
+variables `refract local` refuses, so the server uses `~/Library/Application Support/Refract`.
 
 **A remembered port.** The web app keeps settings in the browser, per origin, and the origin includes
 the port, so a different free port at every launch would forget them. The app asks for the port it
@@ -84,6 +84,32 @@ used last (`--port`) and, if it is taken, goes back to a free one.
   left, starts again with a new token) and Show Logs. Projects and the database are not touched.
 - A missing or non-executable server or tool, or `missing_tools` in `/api/me`: an error view with a
   link to download the app again (the bundle is signed and read-only: repairing is replacing it).
+
+## Experimental native editor
+
+Build with a local checkout of the Swift package, then launch the app executable with
+native mode enabled. Quit any running Refract app before switching modes.
+
+```sh
+REFRACT_LATEX_EDITOR_PATH="$HOME/Developer/LatexEditor" make mac
+REFRACT_APP_NATIVE_EDITOR=1 build/mac/arm64/Refract.app/Contents/MacOS/Refract
+```
+
+Use `build/mac/amd64` for an Intel build. Set `REFRACT_APP_NATIVE_EDITOR_DATA_DIR` to
+an absolute path on launch to try the experiment with a separate data folder. To
+prepare test data, start `refract local` with `REFRACT_DATA_DIR` set to the same
+path, create a project, and stop that server before launching the native app.
+
+The experiment opens an existing managed project's main UTF-8 `.tex` file. Save
+writes through the embedded server and Compile saves first, then shows compiler
+output and the PDF in the same window. A failed save leaves the buffer available
+to retry. Refract prompts before abandoning a buffer it cannot save on quit.
+
+Native mode requires the desktop app to own the embedded server. It opens one
+workspace and keeps the web editor closed for that launch. The server holds its
+usual instance lock for the data folder. The file API uses unconditional saves,
+so edit the test project exclusively through this workspace during the experiment.
+Project creation and file management are available in the standard web workspace.
 
 ## Signing and notarization
 

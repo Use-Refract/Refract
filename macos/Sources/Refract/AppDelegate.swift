@@ -1,7 +1,7 @@
 import AppKit
 import RefractCore
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var supervisor: ServerSupervisor!
     private var root: RootViewController!
     private var window: NSWindow!
@@ -12,6 +12,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// A restart was asked for: only then is "stopping" the first half of one.
     private var restarting = false
     private let portKey = "serverPort"
+    private let usesNativeEditor: Bool = {
+        #if canImport(LaTeXEditor)
+        return ProcessInfo.processInfo.environment["REFRACT_APP_NATIVE_EDITOR"] == "1"
+        #else
+        return false
+        #endif
+    }()
     /// `REFRACT_APP_DEFAULTS_SUITE` names a separate UserDefaults suite (scratch runs and tests).
     private static let defaults: UserDefaults = {
         if let suite = ProcessInfo.processInfo.environment["REFRACT_APP_DEFAULTS_SUITE"], !suite.isEmpty,
@@ -32,6 +39,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Same data folder as `refract local`: no REFRACT_DATA_DIR, so the server uses
         // ~/Library/Application Support/Refract.
         config.workingDirectory = NSHomeDirectory()
+        if usesNativeEditor,
+           let dataDirectory = ProcessInfo.processInfo.environment["REFRACT_APP_NATIVE_EDITOR_DATA_DIR"],
+           !dataDirectory.isEmpty {
+            config.environment["REFRACT_DATA_DIR"] = dataDirectory
+        }
         supervisor = ServerSupervisor(config: config)
         updates = UpdateController(settings: UpdateSettings.resolve(
             info: Bundle.main.infoDictionary ?? [:], environment: ProcessInfo.processInfo.environment))
@@ -55,15 +67,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window = NSWindow(contentViewController: root)
         // No title bar of its own: the web app reaches the top edge, the traffic lights float
         // over it. The title stays (Mission Control, the Window menu, VoiceOver) but isn't drawn.
-        window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
-        window.titlebarAppearsTransparent = true
-        window.titleVisibility = .hidden
+        window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+        if !usesNativeEditor {
+            window.styleMask.insert(.fullSizeContentView)
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+        }
+        window.delegate = self
         window.title = "Refract"
         window.minSize = NSSize(width: 640, height: 420)
         window.setContentSize(NSSize(width: 1280, height: 820))
         window.setFrameAutosaveName("RefractMainWindow")
         if !window.setFrameUsingName("RefractMainWindow") { window.center() }
         window.makeKeyAndOrderFront(nil)
+        if !usesNativeEditor { observeWebWindowChrome() }
+        NSApp.activate(ignoringOtherApps: true)
+
+        supervisor.onChange = { [weak self] in self?.apply($0) }
+        root.showLoading(L("loading.starting", "Starting Refract…"))
+        supervisor.start()
+    }
+
+    private func observeWebWindowChrome() {
         root.updateInset(for: window)
         for name in [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification,
             NSWindow.didResizeNotification, NSWindow.didEndLiveResizeNotification,
@@ -83,11 +108,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.root.updateInset(for: self.window)
             }
         }
-        NSApp.activate(ignoringOtherApps: true)
-
-        supervisor.onChange = { [weak self] in self?.apply($0) }
-        root.showLoading(L("loading.starting", "Starting Refract…"))
-        supervisor.start()
     }
 
     /// A second launch of the app (a copy elsewhere, or a launch from the terminal) brings
@@ -116,6 +136,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 supervisor.preferredPort = port
             }
             let token = owns ? supervisor.token : nil
+            #if canImport(LaTeXEditor)
+            if usesNativeEditor {
+                if let token {
+                    root.showNativeEditor(url: url, token: token)
+                    checkTools(url: url, token: token)
+                } else {
+                    root.showError(.anotherAppInstance)
+                }
+                return
+            }
+            #endif
             root.showWeb(url: url, token: token)
             if owns { checkTools(url: url, token: token) }
         case .failed(let failure):
@@ -138,6 +169,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: Quitting
 
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard root.nativeNeedsCloseProtection else { return true }
+        NSApp.terminate(nil)
+        return false
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -145,7 +182,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // A terminal instance has nothing to stop, but its page may hold unsaved typing.
         switch supervisor.state {
         case .starting, .stopping, .ready: break
-        default: return .terminateNow
+        default:
+            guard root.nativeNeedsCloseProtection else { return .terminateNow }
         }
         // A second ⌘Q while one is pending waits for the same reply.
         if terminateReplyPending { return .terminateLater }
@@ -169,13 +207,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switch supervisor.state {
         case .starting, .stopping, .ready: break
         default:
-            finishStop(true)
-            return
+            if !root.nativeNeedsCloseProtection {
+                finishStop(true)
+                return
+            }
         }
         quitting = true
         Task { @MainActor in
             // What was typed in the last moment only exists in the page: save it first.
-            if case .ready = supervisor.state, await root.flushPage() == false {
+            let shouldFlush: Bool
+            if case .ready = supervisor.state {
+                shouldFlush = true
+            } else {
+                shouldFlush = root.nativeNeedsCloseProtection
+            }
+            if shouldFlush, await root.flushPage() == false {
                 let alert = NSAlert()
                 alert.alertStyle = .warning
                 alert.messageText = L("quit.unsaved.title", "Some changes couldn't be saved")

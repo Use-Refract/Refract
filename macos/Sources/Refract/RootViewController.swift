@@ -7,6 +7,17 @@ final class RootViewController: NSViewController {
     private let showLogs: () -> Void
     private let reinstall: () -> Void
     private var web: WebViewController?
+    #if canImport(LaTeXEditor)
+    private var nativeEditor: NativeEditorController?
+    #endif
+
+    var nativeNeedsCloseProtection: Bool {
+        #if canImport(LaTeXEditor)
+        return nativeEditor?.needsCloseProtection == true
+        #else
+        return false
+        #endif
+    }
     private var current: NSView?
     private var inset = WindowInset(left: 0, top: 0)
 
@@ -78,11 +89,17 @@ final class RootViewController: NSViewController {
 
     func showLoading(_ message: String) {
         dropWeb()
+        #if canImport(LaTeXEditor)
+        nativeEditor?.disconnect()
+        #endif
         show(LoadingView(message: message))
     }
 
     func showError(_ failure: ServerFailure) {
         dropWeb()
+        #if canImport(LaTeXEditor)
+        nativeEditor?.disconnect()
+        #endif
         show(ErrorView(content: ErrorContent(failure), restart: restart, showLogs: showLogs, reinstall: reinstall))
     }
 
@@ -97,8 +114,28 @@ final class RootViewController: NSViewController {
         controller.load(token: token)
     }
 
-    /// Saves what the page still holds. nil: there is no page to ask.
-    func flushPage() async -> Bool? { await web?.flush() }
+    #if canImport(LaTeXEditor)
+    func showNativeEditor(url: URL, token: String) {
+        if let nativeEditor {
+            if current === nativeEditor.view { return }
+            nativeEditor.reconnect(url: url, token: token)
+            show(nativeEditor.view)
+            return
+        }
+        let controller = NativeEditorController(url: url, token: token)
+        nativeEditor = controller
+        addChild(controller)
+        show(controller.view)
+    }
+    #endif
+
+    /// Saves the active workspace. nil means no workspace is available.
+    func flushPage() async -> Bool? {
+        #if canImport(LaTeXEditor)
+        if let nativeEditor { return await nativeEditor.flush() }
+        #endif
+        return await web?.flush()
+    }
 }
 
 // MARK: Views
