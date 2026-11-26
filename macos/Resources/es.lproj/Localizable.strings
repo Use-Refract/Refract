@@ -56,23 +56,7 @@
 "update.unsaved.message" = "Refract no pudo guardar todo lo que escribiste (puede que el proyecto esté bloqueado o ya no exista). ¿Instalar la actualización de todos modos y perderlo?";
 "error.pageLoad" = "La página no se cargó: %@";
 
-"native.save" = "Guardar";
-"native.compile" = "Compilar";
-"native.projects.reload" = "Actualizar proyectos";
-"native.project.choose" = "Elige un proyecto";
-"native.project.empty" = "No hay proyectos.";
-"native.projects.failed" = "No se han podido cargar los proyectos. Inténtalo de nuevo.";
-"native.project.noMain" = "Elige primero un archivo LaTeX principal para este proyecto en Refract.";
-"native.loading" = "Abriendo proyecto…";
-"native.opened" = "Proyecto abierto.";
-"native.open.failed" = "No se ha podido abrir el proyecto. Inténtalo de nuevo.";
-"native.saving" = "Guardando…";
-"native.saved" = "Guardado.";
-"native.save.failed" = "No se ha podido guardar. Tus cambios siguen aquí; vuelve a intentarlo.";
-"native.compiling" = "Compilando…";
-"native.compile.done" = "Compilación terminada.";
-"native.compile.errors" = "La compilación ha terminado con errores.";
-"native.compile.failed" = "No se ha podido compilar. Tu texto sigue disponible.";
-"native.complete" = "Completar";
-"native.disconnected" = "Se ha perdido la conexión con el servidor. Tu texto sigue aquí.";
-"native.unsaved" = "Cambios sin guardar.";
+"native.recovery.title" = "Refract no pudo sincronizar el editor nativo";
+"native.recovery.message" = "Tu texto sigue en memoria. Cópialo antes de cerrar Refract.";
+"native.recovery.copy" = "Copiar el código fuente";
+"native.recovery.keepOpen" = "Mantener abierto";

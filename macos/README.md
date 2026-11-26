@@ -100,16 +100,17 @@ an absolute path on launch to try the experiment with a separate data folder. To
 prepare test data, start `refract local` with `REFRACT_DATA_DIR` set to the same
 path, create a project, and stop that server before launching the native app.
 
-The experiment opens an existing managed project's main UTF-8 `.tex` file. Save
-writes through the embedded server and Compile saves first, then shows compiler
-output and the PDF in the same window. A failed save leaves the buffer available
-to retry. Refract prompts before abandoning a buffer it cannot save on quit.
+Native mode uses the embedded server owned by the app. The project list, file
+tree, tabs, PDF, and assistant use the standard workspace. Inside a source tab,
+an AppKit view from LatexEditor draws the editing surface. It sends changes to
+the workspace's existing document state, which still handles saving and
+compilation.
 
-Native mode requires the desktop app to own the embedded server. It opens one
-workspace and keeps the web editor closed for that launch. The server holds its
-usual instance lock for the data folder. The file API uses unconditional saves,
-so edit the test project exclusively through this workspace during the experiment.
-Project creation and file management are available in the standard web workspace.
+The native surface leaves room above the floating assistant. The workspace
+temporarily shows the web editor during inline review, menus, and dialogs.
+The experimental surface continues to use Refract’s save, compile, and SyncTeX
+commands. If the editor can no longer send its edits to the workspace, Refract
+retains the native text and offers to copy it.
 
 ## Signing and notarization
 

@@ -29,6 +29,7 @@ import WordCounter, { type LimitTarget } from './WordCounter'
 import { sectionAt } from '@/lib/wordcount'
 import { wordLimits, wordCountEnabled, excessWords, loadLimits, saveLimits, setLimits } from '@/lib/wordlimits'
 import { t } from '@/lib/i18n'
+import { attachNativeEditor, nativeTextChange, type NativeEditorEvent } from '@/lib/native-editor'
 
 const wrapping = new Compartment()
 const stickyHeaders = new Compartment()
@@ -100,6 +101,9 @@ export default function Editor({
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
   const current = useRef(path)
+  const native = useRef<ReturnType<typeof attachNativeEditor>>(null)
+  const nativeReadOnly = useRef(readOnly)
+  nativeReadOnly.current = readOnly
   const cb = useRef({ onChange, onSave, onCompile, onSync, onSelect, onCursor, mainFile })
   cb.current = { onChange, onSave, onCompile, onSync, onSelect, onCursor, mainFile }
 
@@ -251,6 +255,7 @@ export default function Editor({
       ]),
     ),
     EditorView.updateListener.of((u) => {
+      native.current?.schedule()
       // Keep the map live, so tab switches and renames always see the latest state.
       if (states.has(current.current)) states.set(current.current, u.state)
       if (u.docChanged || u.startState.field(wordLimits) !== u.state.field(wordLimits)) {
@@ -292,6 +297,51 @@ export default function Editor({
   useEffect(() => {
     const v = new EditorView({ parent: host.current!, state: stateFor(path) })
     view.current = v
+    native.current = attachNativeEditor(host.current!, v, {
+      projectId,
+      path: () => current.current,
+      readOnly: () => nativeReadOnly.current,
+      hidden: () => pendingProposal(v.state) !== null,
+      floatingAssistant: () => floatingChat.current?.getBoundingClientRect(),
+      receive: (event: NativeEditorEvent) => {
+        const state = states.get(event.path)
+        if (!state) return false
+        if (event.type === 'command') {
+          if (event.path !== current.current) return false
+          if (event.command === 'save') cb.current.onSave()
+          if (event.command === 'compile') cb.current.onCompile()
+          if (event.command === 'sync') {
+            const head = v.state.selection.main.head
+            const line = v.state.doc.lineAt(head)
+            cb.current.onSync(event.path, line.number, head - line.from + 1)
+          }
+          return true
+        }
+        if (typeof event.from !== 'number' || typeof event.to !== 'number') return false
+        if (!Number.isInteger(event.from) || !Number.isInteger(event.to)) return false
+        const text = event.type === 'change' && typeof event.text === 'string' ? event.text : state.doc.toString()
+        if (event.from < 0 || event.to < event.from || event.to > text.length) return false
+        if (event.type === 'change' && (typeof event.text !== 'string' || nativeReadOnly.current)) return false
+
+        const oldText = state.doc.toString()
+        const change = event.type === 'change' ? nativeTextChange(oldText, event) : undefined
+        if (event.type === 'change' && !change) return false
+        const transaction = {
+          changes: oldText === text ? undefined : (change ?? undefined),
+          selection: { anchor: event.from, head: event.to },
+          userEvent: 'input',
+        }
+        if (event.path === current.current) {
+          v.dispatch(transaction)
+        } else if (oldText !== text) {
+          const next = state.update(transaction).state
+          states.set(event.path, next)
+          saveLimits(projectId, event.path, text, next.field(wordLimits))
+          cb.current.onChange(event.path, text)
+        }
+        return true
+      },
+    })
     setMounted(v)
     let frame = 0
     const onScroll = () => {
@@ -306,6 +356,8 @@ export default function Editor({
     return () => {
       window.removeEventListener('pointerup', up)
       cancelAnimationFrame(frame)
+      native.current?.destroy()
+      native.current = null
       v.destroy()
     }
   }, [])
@@ -318,6 +370,7 @@ export default function Editor({
     if (v.state !== next) v.setState(next)
     cb.current.onCursor?.(v.state.doc.lineAt(v.state.selection.main.head).number)
     bump()
+    native.current?.schedule()
     v.focus()
   }, [path])
 
@@ -333,6 +386,7 @@ export default function Editor({
   // Stored states keep the lock they were created with, so it is applied to whichever is shown.
   useEffect(() => {
     view.current!.dispatch({ effects: lock.reconfigure(lockExt(readOnly)) })
+    native.current?.schedule()
   }, [readOnly, path])
 
   useEffect(() => {

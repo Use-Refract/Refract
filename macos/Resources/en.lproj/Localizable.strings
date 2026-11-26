@@ -56,23 +56,7 @@
 "update.unsaved.message" = "Refract couldn't save everything you typed (the project may be locked or gone). Install the update anyway and lose it?";
 "error.pageLoad" = "The page didn't load: %@";
 
-"native.save" = "Save";
-"native.compile" = "Compile";
-"native.projects.reload" = "Reload Projects";
-"native.project.choose" = "Choose a project";
-"native.project.empty" = "No projects found.";
-"native.projects.failed" = "Could not load projects. Try again.";
-"native.project.noMain" = "Choose a main LaTeX file for this project in Refract first.";
-"native.loading" = "Opening project…";
-"native.opened" = "Project opened.";
-"native.open.failed" = "Could not open the project. Try again.";
-"native.saving" = "Saving…";
-"native.saved" = "Saved.";
-"native.save.failed" = "Could not save. Your changes are still here; try Save again.";
-"native.compiling" = "Compiling…";
-"native.compile.done" = "Compilation finished.";
-"native.compile.errors" = "Compilation finished with errors.";
-"native.compile.failed" = "Could not compile. Your text is still available.";
-"native.complete" = "Complete";
-"native.disconnected" = "Server disconnected. Your text is still here.";
-"native.unsaved" = "Unsaved changes.";
+"native.recovery.title" = "Refract couldn't sync the native editor";
+"native.recovery.message" = "Your text is still in memory. Copy it before closing Refract.";
+"native.recovery.copy" = "Copy Source";
+"native.recovery.keepOpen" = "Keep Open";

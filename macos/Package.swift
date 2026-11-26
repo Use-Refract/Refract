@@ -10,9 +10,11 @@ var packageDependencies: [Package.Dependency] = [
     .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1"),
 ]
 var appDependencies: [Target.Dependency] = ["RefractCore", .product(name: "Sparkle", package: "Sparkle")]
+var appSettings: [SwiftSetting] = []
 if let path = ProcessInfo.processInfo.environment["REFRACT_LATEX_EDITOR_PATH"], !path.isEmpty {
     packageDependencies.append(.package(name: "LatexEditor", path: path))
     appDependencies.append(.product(name: "LaTeXEditor", package: "LatexEditor"))
+    appSettings.append(.define("REFRACT_NATIVE_EDITOR"))
 }
 
 let package = Package(
@@ -22,7 +24,7 @@ let package = Package(
     dependencies: packageDependencies,
     targets: [
         .target(name: "RefractCore"),
-        .executableTarget(name: "Refract", dependencies: appDependencies),
+        .executableTarget(name: "Refract", dependencies: appDependencies, swiftSettings: appSettings),
         .testTarget(name: "RefractCoreTests", dependencies: ["RefractCore"]),
     ],
     swiftLanguageModes: [.v5]

@@ -7,6 +7,10 @@ final class WebViewController: NSViewController, WKNavigationDelegate, WKUIDeleg
     private let origin: URL
     private let webView: WKWebView
     private var loaded = false
+    private let nativeEditorEnabled: Bool
+    #if REFRACT_NATIVE_EDITOR
+    private var nativePanel: NativeEditorPanel?
+    #endif
     /// Where each running download is written (a temporary name) and where it ends up.
     private var downloadTargets: [ObjectIdentifier: (temp: URL, final: URL, replaces: Bool)] = [:]
     /// When the page process last ended: reloading stops after 3 in a minute.
@@ -16,8 +20,9 @@ final class WebViewController: NSViewController, WKNavigationDelegate, WKUIDeleg
     /// The space the page leaves for the traffic lights; see `WindowInset`.
     private(set) var inset: WindowInset
 
-    init(origin: URL, inset: WindowInset, failed: @escaping (String) -> Void) {
+    init(origin: URL, inset: WindowInset, nativeEditorEnabled: Bool = false, failed: @escaping (String) -> Void) {
         self.origin = origin
+        self.nativeEditorEnabled = nativeEditorEnabled
         self.inset = inset
         self.failed = failed
         let config = WKWebViewConfiguration()
@@ -35,13 +40,50 @@ final class WebViewController: NSViewController, WKNavigationDelegate, WKUIDeleg
         webView = WKWebView(frame: .zero, configuration: config)
         super.init(nibName: nil, bundle: nil)
         config.userContentController.add(WindowMessageProxy(self), contentWorld: .page, name: windowMessageName)
+        #if REFRACT_NATIVE_EDITOR
+        if nativeEditorEnabled {
+            config.userContentController.add(NativeEditorMessageProxy(self), contentWorld: .page, name: "refractNativeEditor")
+            config.userContentController.addUserScript(WKUserScript(
+                source: "window.refractNativeEditorEnabled = true;", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
+        #endif
         webView.navigationDelegate = self
         webView.uiDelegate = self
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    override func loadView() { view = webView }
+    override func loadView() {
+        #if REFRACT_NATIVE_EDITOR
+        if nativeEditorEnabled {
+            let container = NativeEditorContainer()
+            webView.translatesAutoresizingMaskIntoConstraints = false
+            container.addSubview(webView)
+            NSLayoutConstraint.activate([
+                webView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+                webView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+                webView.topAnchor.constraint(equalTo: container.topAnchor),
+                webView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            ])
+            view = container
+            nativePanel = NativeEditorPanel(webView: webView, container: container)
+            return
+        }
+        #endif
+        view = webView
+    }
+
+    #if REFRACT_NATIVE_EDITOR
+    fileprivate func handleNativeEditor(_ message: WKScriptMessage) {
+        let frame = message.frameInfo
+        let source = frame.securityOrigin
+        guard nativeEditorEnabled, frame.isMainFrame,
+              source.protocol.lowercased() == origin.scheme?.lowercased(),
+              source.host.lowercased() == origin.host?.lowercased(),
+              source.port == origin.port else { return }
+        nativePanel?.receive(message.body)
+    }
+    #endif
 
     /// Full screen or a new window state changed the inset: tell the loaded page, and keep the
     /// script for the next load.
@@ -51,6 +93,12 @@ final class WebViewController: NSViewController, WKNavigationDelegate, WKUIDeleg
         let controller = webView.configuration.userContentController
         controller.removeAllUserScripts()
         controller.addUserScript(WKUserScript(source: next.script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        #if REFRACT_NATIVE_EDITOR
+        if nativeEditorEnabled {
+            controller.addUserScript(WKUserScript(source: "window.refractNativeEditorEnabled = true;",
+                                                  injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
+        #endif
         webView.evaluateJavaScript(next.script, completionHandler: nil)
     }
 
@@ -134,6 +182,12 @@ final class WebViewController: NSViewController, WKNavigationDelegate, WKUIDeleg
                 continuation.resume(returning: value)
             }
             Task { @MainActor in
+                #if REFRACT_NATIVE_EDITOR
+                if let nativePanel = self.nativePanel, await !nativePanel.flush() {
+                    finish(false)
+                    return
+                }
+                #endif
                 let result = try? await self.webView.callAsyncJavaScript(
                     "return await window.refractFlush?.() ?? true", arguments: [:], in: nil, contentWorld: .page)
                 finish((result as? Bool) ?? false)
@@ -408,6 +462,9 @@ final class WebViewController: NSViewController, WKNavigationDelegate, WKUIDeleg
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        #if REFRACT_NATIVE_EDITOR
+        if nativePanel?.protectAfterWebProcessFailure() == true { return }
+        #endif
         let now = Date()
         reloads = reloads.filter { now.timeIntervalSince($0) < 60 }
         guard reloads.count < 3 else {
@@ -432,3 +489,18 @@ private final class WindowMessageProxy: NSObject, WKScriptMessageHandler {
         target?.handle(message)
     }
 }
+
+#if REFRACT_NATIVE_EDITOR
+private final class NativeEditorContainer: NSView {
+    override var isFlipped: Bool { true }
+}
+
+private final class NativeEditorMessageProxy: NSObject, WKScriptMessageHandler {
+    weak var target: WebViewController?
+    init(_ target: WebViewController) { self.target = target }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        target?.handleNativeEditor(message)
+    }
+}
+#endif
