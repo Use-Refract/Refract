@@ -36,11 +36,11 @@ final class NativeEditorPanel: NSObject, NSTextViewDelegate {
             let key = event.charactersIgnoringModifiers?.lowercased()
             if key == "z", doc.editor.isEditable {
                 if flags == .command {
-                    doc.editor.undoManager?.undo()
+                    doc.editor.undo(nil)
                     return nil
                 }
                 if flags == [.command, .shift] {
-                    doc.editor.undoManager?.redo()
+                    doc.editor.redo(nil)
                     return nil
                 }
             }
