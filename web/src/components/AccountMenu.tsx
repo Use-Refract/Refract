@@ -31,7 +31,6 @@ import { cn } from '@/lib/utils'
 import { lang, t } from '@/lib/i18n'
 import { allowanceLeft, compact, modelLabel, ownUsage, renewalDate, totalTokens } from '@/lib/usage'
 import { useMonthUsage } from './useMonthUsage'
-import { chatgptOffered } from '@/lib/mode'
 import { Link, reloadTo } from '@/lib/router'
 
 const themes: { value: Theme; label: string; icon: typeof Sun }[] = [

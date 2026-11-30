@@ -20,10 +20,10 @@ type loginAPI struct {
 	oidc    *auth.OIDC // nil without OIDC
 	allowed []string   // emails and "@domains" OIDC may create accounts for; empty: existing users only
 
-	signup  bool                                              // people may create their own account (open sign-up, and mail to confirm it)
-	public  string                                            // REFRACT_PUBLIC_URL, the base of links in emails; "" without
-	mail    *mail.Outbox                                      // nil when the server can't send email
-	destroy func(ctx context.Context, projectID string) error // deletes a project for good, for removing an account
+	signup  bool                                         // people may create their own account (open sign-up, and mail to confirm it)
+	public  string                                       // REFRACT_PUBLIC_URL, the base of links in emails; "" without
+	mail    *mail.Outbox                                 // nil when the server can't send email
+	destroy func(context.Context, []string) (int, error) // deletes the account's projects
 }
 
 const oidcCookie = "refract_oidc"

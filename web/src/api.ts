@@ -1,4 +1,4 @@
-import { lang, t } from '@/lib/i18n'
+import { lang, t, tn } from '@/lib/i18n'
 
 // Every /api call carries X-Refract (the server rejects requests without it: CSRF),
 // and the interface language, which the server uses for the emails it sends.
