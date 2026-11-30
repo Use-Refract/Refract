@@ -90,7 +90,7 @@ func newAccountEnv(t *testing.T, o envOpts) *accountEnv {
 	people := &users.Service{DB: db, Key: make([]byte, 32)}
 	ps := &projects.Service{DB: db, Dir: filepath.Join(dir, "projects"), Limits: projects.DefaultLimits}
 	e := &accountEnv{t: t, people: people, ps: ps, fake: &mail.Fake{}}
-	e.login = &loginAPI{users: people, signup: o.signup, destroy: destroyer(ps)}
+	e.login = &loginAPI{users: people, signup: o.signup, destroy: ps.DestroyOwnedProjects}
 	if !o.noMail {
 		e.login.public = "https://r.test"
 		e.outbox = mail.NewOutbox(e.fake)
