@@ -206,14 +206,22 @@ func newServer(mux http.Handler, hosts hostPolicy) *http.Server {
 // loginsFor is the in-server ChatGPT sign-in for a server listening on addr:
 // only on loopback, where the browser is on this computer. A container that
 // listens on all its interfaces gets none: OpenAI's redirect to the host's
-// 127.0.0.1 can't reach it.
-func loginsFor(addr net.Addr) *siwc.Logins {
-	if tcp, ok := addr.(*net.TCPAddr); ok && tcp.IP.IsLoopback() {
+// 127.0.0.1 can't reach it. open (refract local) opens the sign-in in the
+// browser; without it the page shows the link.
+func loginsFor(addr net.Addr, open func(url string) error) *siwc.Logins {
+	if onThisComputer(addr) {
 		// The server opens the browser itself: a page's window.open after a
 		// request is a popup that browsers and the desktop app's web view may drop.
-		return &siwc.Logins{OpenBrowser: openBrowser}
+		return &siwc.Logins{OpenBrowser: open}
 	}
 	return nil
+}
+
+// onThisComputer is whether a server listening on addr is reached only from
+// this computer, where the person's browser is: it may open pages in it.
+func onThisComputer(addr net.Addr) bool {
+	tcp, ok := addr.(*net.TCPAddr)
+	return ok && tcp.IP.IsLoopback()
 }
 
 // fromThisComputer reports whether a request comes straight from a browser on
