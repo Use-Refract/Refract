@@ -7,7 +7,8 @@ Notable changes to Refract. The format follows [Keep a Changelog](https://keepac
 ### Added
 
 - Connecting GitHub works with no setup in `refract local` and the Mac app: they use Refract's own OAuth App (device flow) unless `REFRACT_GITHUB_CLIENT_ID` names another. There, Refract opens GitHub's page in the browser itself; a server, even one on loopback behind a reverse proxy, leaves that to the link in Settings.
-- **Sign in with ChatGPT** in Settings → Assistant when Refract runs on your own computer (it listens on loopback): the server runs the sign-in, waits for ChatGPT's redirect on `127.0.0.1:1455` and stores the credential, with no terminal or file. `refract local` and the Mac app open the sign-in in the default browser; other servers, and either when that fails, show the link. Uploading a credential file from `refract login` still works, and is the way for servers elsewhere.
+- The macOS app is part of every release: a signed and notarized disk image per architecture (`Refract-arm64.dmg`, `Refract-amd64.dmg`) with its update feed, and a Homebrew cask (`brew install --cask use-refract/tap/refract-app`). A release fails instead of publishing an app that isn't signed and notarized. Uninstalling the app, even with `--zap`, keeps your projects and key.
+- **Sign in with ChatGPT** in Settings → Assistant when Refract runs on your own computer (it listens on loopback): the server runs the sign-in, waits for ChatGPT's redirect on `127.0.0.1:1455` and stores the credential, with no terminal or file. `refract local` and the Mac app open the sign-in in the default browser; other servers, and either when that fails, show the link. Uploading a credential file from `refract login` still works, and is the way for servers elsewhere, including a loopback server behind a reverse proxy. Signing out cancels a sign-in still waiting, and reopening Settings shows a sign-in that finished meanwhile.
 - Refract can read its encryption key, OpenID Connect client secret, SMTP URL and OpenAlex API key from files using the corresponding `REFRACT_*_FILE` variables. `refract users` and `refract local` also accept the encryption key from a file, and the systemd unit starts Refract directly with a systemd credential.
 - `REFRACT_OUTBOUND` (`any` by default, or `public`) chooses whether AI provider base URLs and git remotes may reach loopback and private networks. `public` does what `REFRACT_MODE=saas` did for outbound requests, and checks at startup that git is 2.37 or later. With `public`, provider requests and redirects must be https, and link-local git remotes are refused in every mode. `REFRACT_MODE=saas` no longer changes it.
 - Refract finds `tectonic`, `synctex`, `rg` and `git` in a bundled `libexec/refract` folder next to the executable (the executable's own folder on Windows) before the `PATH`, and runs them by absolute path; a bundled Git uses only its own helpers and templates. `REFRACT_TECTONIC_BIN`, `REFRACT_SYNCTEX_BIN`, `REFRACT_RG_BIN` and `REFRACT_GIT_BIN` override the lookup. The startup log shows where each was found, and the web app shows one notice when a tool is missing, saying what won't work, on whichever page opens first. On macOS and Linux a bundled tool in a folder that others can write, or that another user owns, is ignored. The same checks cover bundled Git's helpers and templates.
@@ -19,6 +20,7 @@ Notable changes to Refract. The format follows [Keep a Changelog](https://keepac
 
 ### Changed
 
+- Refract moved to the [Use-Refract](https://github.com/Use-Refract) organization: the repository is `Use-Refract/Refract`, and the Docker image is published as `ghcr.io/use-refract/refract` (images up to v0.2.0 stay at `ghcr.io/ponytojas/refract`). The macOS app looks for updates in the new repository; old links redirect. The Homebrew tap moved too: `brew install use-refract/tap/refract` (taps added as `ponytojas/tap` keep updating through GitHub's redirect).
 - `refract login` points to **Settings → Assistant** and no longer tells you to set `REFRACT_ALLOWED_SUBJECT`, which stays optional. When plan usage isn't granted, the app says to sign in again instead of naming the command.
 - Sign in with ChatGPT is stricter: the sign-in address no longer carries a token, token responses and refreshed ID tokens are verified (a rotation cut short by a restart or a key-server outage resumes without a new login), the local callback ignores stray or malformed requests, a failed code exchange reuses the issued registration, sign-out retries revocation once, and ChatGPT requests don't follow redirects or retry a usage limit.
 - A failed database upgrade now says that nothing was changed and where the copy from before the upgrade is (`refract.db.pre-upgrade`).
@@ -120,7 +122,7 @@ The first release: a self-hosted LaTeX workspace with an AI assistant.
 
 - LaTeX editor with tabs, autosave and syntax highlighting.
 - Compilation with Tectonic, which fetches the packages a document needs; errors and warnings listed with file and line, each with **Fix with AI**.
-- Named `fontspec` families (`\setmainfont{Open Sans}`) work without changing the document: Refract uses the project's own font files, the TeX bundle's Latin Modern and TeX Gyre, or downloads the family from Google Fonts (`REFRACT_FONT_DOWNLOADS=0` turns downloads off). By [Lorena Jimenez](https://github.com/Lorena-J) in [#1](https://github.com/ponytojas/Refract/pull/1).
+- Named `fontspec` families (`\setmainfont{Open Sans}`) work without changing the document: Refract uses the project's own font files, the TeX bundle's Latin Modern and TeX Gyre, or downloads the family from Google Fonts (`REFRACT_FONT_DOWNLOADS=0` turns downloads off). By [Lorena Jimenez](https://github.com/Lorena-J) in [#1](https://github.com/Use-Refract/Refract/pull/1).
 - PDF preview with SyncTeX in both directions (<kbd>⌘J</kbd>, and <kbd>⌘</kbd>-click in the PDF), and a right-click menu in the PDF.
 - Command palette (<kbd>⌘K</kbd>) and a shortcut overlay.
 - English and Spanish interface, light and dark themes, installable as an app from the browser.
@@ -161,8 +163,8 @@ The first release: a self-hosted LaTeX workspace with an AI assistant.
 - `refract` binaries for macOS, Linux and Windows (amd64 and arm64).
 - A Docker image for amd64 and arm64 on GitHub Container Registry, with Tectonic and SyncTeX included.
 
-[Unreleased]: https://github.com/ponytojas/Refract/compare/v0.2.0...HEAD
-[0.2.0]: https://github.com/ponytojas/Refract/compare/v0.1.2...v0.2.0
-[0.1.2]: https://github.com/ponytojas/Refract/releases/tag/v0.1.2
-[0.1.1]: https://github.com/ponytojas/Refract/releases/tag/v0.1.1
-[0.1.0]: https://github.com/ponytojas/Refract/releases/tag/v0.1.0
+[Unreleased]: https://github.com/Use-Refract/Refract/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Use-Refract/Refract/compare/v0.1.2...v0.2.0
+[0.1.2]: https://github.com/Use-Refract/Refract/releases/tag/v0.1.2
+[0.1.1]: https://github.com/Use-Refract/Refract/releases/tag/v0.1.1
+[0.1.0]: https://github.com/Use-Refract/Refract/releases/tag/v0.1.0
