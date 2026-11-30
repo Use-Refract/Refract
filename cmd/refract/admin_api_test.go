@@ -121,7 +121,13 @@ func TestAdminAccountActions(t *testing.T) {
 	if err := e.ps.Trash(owner, p.ID); err != nil {
 		t.Fatal(err)
 	}
+	export := startAccountExport(t, member)
+	waitForAccountExport(t, member, export)
 	operator.expect(operator.post(adminAccountsPath, adminAction{Action: "remove", ID: acct.ID, Confirmed: true}), http.StatusOK, "")
+	entries, err := os.ReadDir(e.login.exports.tmp)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("account removal left %d export staging entries: %v", len(entries), err)
+	}
 	if _, err := e.people.Lookup(ctx, renamed); !errors.Is(err, users.ErrNoAccount) {
 		t.Fatalf("deleted account still exists: %v", err)
 	}

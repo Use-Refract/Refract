@@ -347,6 +347,12 @@ On a new installation, the first account created by the CLI or a trusted sign-in
 
 Selecting an account shows its token usage this month and disk space per project, including Git history and projects in the trash. Generated build files are excluded from disk totals. For the same report as JSON, run `refract users report <email> [since]`. Pass a Unix timestamp in seconds to choose when to start counting tokens. The default counts all recorded usage.
 
+**Export my data** in **Settings → Account** prepares a ZIP in the background and downloads it when ready. It contains current project files, including edits saved since the last commit, and a `history.bundle` for each project. Use `git clone history.bundle <directory>` to open a project's history. `projects.json` identifies projects in the trash by their `deleted_at` date and marks saved templates. Each project's `chats.json` contains its conversations and turns. The ZIP includes account settings and token totals. Refract excludes passwords, sessions, connection credentials, provider endpoints and raw provider errors. Files, commits and messages are exported as written.
+
+If a project cannot be read, the ZIP includes the remaining projects and an `errors.json` listing the omitted project IDs. Look up their names in `projects.json`. The server stages exports under `<data>/tmp/account-exports`.
+
+An administrator can create the same ZIP with `refract users export <email> <file>` using the server's data folder and encryption key. Stop the Refract server before running the command so project files and Git history stay consistent. The command requires a new destination file.
+
 ### Sign in with OpenID Connect
 
 With `REFRACT_AUTH=builtin`, an OpenID Connect provider (Google, Microsoft Entra, Keycloak, Authentik, Authelia…) can add a **Continue with …** button next to the password form.
@@ -647,6 +653,7 @@ refract users unlock <email>    clear an account's failed sign-ins and email lim
 refract users remove <email>    delete an account and everything it owns, trash included (asks for --yes)
 refract users admin <email>     grant administrator access to a confirmed account
 refract users report <email> [since]   show model usage and project disk space as JSON
+refract users export <email> <file>    write a ZIP of an account's projects, history, chats and settings
 refract users list              list accounts
 refract version                 print the version
 ```

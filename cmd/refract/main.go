@@ -66,6 +66,8 @@ Usage:
                      grant administrator access to a confirmed account
   refract users report <email> [since]
                      show model usage and project disk space as JSON
+  refract users export <email> <file>
+                     write an account archive with projects, history and chats
   refract users list list accounts
   refract version    print the version
 `
@@ -306,7 +308,10 @@ func run(ctx context.Context, opts runOptions) error {
 		svc: &projects.Service{DB: db, Dir: filepath.Join(dataDir, "projects"), Limits: projects.DefaultLimits, Key: key, PublicRemotes: publicOnly},
 		tmp: filepath.Join(dataDir, "tmp"),
 	}
-	a.admin = &adminAPI{users: people, projects: pa.svc, usage: a.usage}
+	exports := newAccountExports(ctx, pa.svc, pa.tmp)
+	defer exports.close()
+	a.exports = exports
+	a.admin = &adminAPI{users: people, projects: pa.svc, usage: a.usage, exports: exports}
 
 	fontResolver := fonts.NewResolver(filepath.Join(dataDir, "font-cache"))
 	fontResolver.Offline = os.Getenv("REFRACT_FONT_DOWNLOADS") == "0"
@@ -381,6 +386,7 @@ func run(ctx context.Context, opts runOptions) error {
 		login.public = base
 		login.signup = signup && mailReady
 		login.destroy = pa.svc.DestroyOwnedProjects
+		login.exports = exports
 		if mailReady {
 			outbox = mail.NewOutbox(smtp)
 			login.mail = outbox

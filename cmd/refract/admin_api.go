@@ -18,6 +18,7 @@ type adminAPI struct {
 	users    *users.Service
 	projects *projects.Service
 	usage    *usage.Recorder
+	exports  *accountExports
 }
 
 func (a *adminAPI) routes(rt *router) {
@@ -207,6 +208,9 @@ func (a *adminAPI) apply(ctx context.Context, in adminAction, reauthenticate fun
 	case "remove":
 		var deleted int
 		deleted, err = a.users.RemoveKeepingAdmin(context.WithoutCancel(ctx), acct.ID, a.projects.DestroyOwnedProjects, reauthenticate)
+		if err == nil && a.exports != nil {
+			a.exports.discard(acct.ID)
+		}
 		out.Count = int64(deleted)
 	}
 	return out, acct.ID, err

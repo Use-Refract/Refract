@@ -40,6 +40,7 @@ type api struct {
 	outbound  *http.Client     // for those providers (see providers.HTTPClient)
 	usage     *usage.Recorder  // what each model call used; nil records nothing
 	admin     *adminAPI
+	exports   *accountExports
 
 	users sync.Map // user id → *userAI
 }
@@ -87,6 +88,9 @@ func (a *api) missing() []string { return append([]string{}, a.missingTools...) 
 
 func (a *api) routes(rt *router) {
 	a.admin.routes(rt)
+	if a.exports != nil {
+		a.exports.routes(rt)
+	}
 	rt.user("GET /api/me", func(w http.ResponseWriter, r *http.Request) {
 		u, _ := auth.UserFrom(r.Context())
 		isAdmin, _ := rt.isAdmin(r.Context())

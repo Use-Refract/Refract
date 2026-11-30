@@ -24,6 +24,7 @@ type loginAPI struct {
 	public  string                                       // REFRACT_PUBLIC_URL, the base of links in emails; "" without
 	mail    *mail.Outbox                                 // nil when the server can't send email
 	destroy func(context.Context, []string) (int, error) // deletes the account's projects
+	exports *accountExports
 }
 
 const oidcCookie = "refract_oidc"

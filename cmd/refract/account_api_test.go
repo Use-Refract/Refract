@@ -88,9 +88,11 @@ func newAccountEnv(t *testing.T, o envOpts) *accountEnv {
 	}
 	t.Cleanup(func() { db.Close() })
 	people := &users.Service{DB: db, Key: make([]byte, 32)}
-	ps := &projects.Service{DB: db, Dir: filepath.Join(dir, "projects"), Limits: projects.DefaultLimits}
+	ps := &projects.Service{DB: db, Dir: filepath.Join(dir, "projects"), Limits: projects.DefaultLimits, Key: people.Key}
 	e := &accountEnv{t: t, people: people, ps: ps, fake: &mail.Fake{}}
-	e.login = &loginAPI{users: people, signup: o.signup, destroy: ps.DestroyOwnedProjects}
+	exports := newAccountExports(context.Background(), ps, filepath.Join(dir, "tmp"))
+	t.Cleanup(exports.close)
+	e.login = &loginAPI{users: people, signup: o.signup, destroy: ps.DestroyOwnedProjects, exports: exports}
 	if !o.noMail {
 		e.login.public = "https://r.test"
 		e.outbox = mail.NewOutbox(e.fake)
@@ -100,8 +102,9 @@ func newAccountEnv(t *testing.T, o envOpts) *accountEnv {
 	app := http.NewServeMux()
 	rt := &router{mux: app, acc: &access.Checker{DB: db}}
 	rec := &usage.Recorder{DB: db}
-	(&api{usage: rec, admin: &adminAPI{users: people, projects: ps, usage: rec}}).routes(rt)
+	(&api{usage: rec, admin: &adminAPI{users: people, projects: ps, usage: rec, exports: exports}}).routes(rt)
 	(&projectsAPI{svc: ps}).routes(rt)
+	exports.routes(rt)
 	e.login.accountRoutes(rt)
 	mux := http.NewServeMux()
 	mux.Handle("/api/auth/", e.login.handler())
