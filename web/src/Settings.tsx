@@ -47,6 +47,7 @@ import {
 import { getPrefs, openSettings, setPref, usePrefs, useSettingsSection, type Prefs } from '@/lib/prefs'
 import { lang, languageNames, t, tn } from '@/lib/i18n'
 import { reloadTo } from '@/lib/router'
+import { copyWhenReady } from '@/lib/clipboard'
 import { compact, modelLabel, ownUsage, totalTokens } from '@/lib/usage'
 import { useMonthUsage } from '@/components/useMonthUsage'
 import { shortcutGroups } from '@/lib/shortcuts'
@@ -56,7 +57,6 @@ import ChatGPTSignIn from './ChatGPTSignIn'
 import { useMe } from '@/components/AccountMenu'
 import { useAccount } from '@/components/useAccount'
 import { flushPending } from '@/lib/flush'
-import { chatgptOffered } from '@/lib/mode'
 
 type Props = { status: ChatGPTStatus | null; onChange: (s: ChatGPTStatus) => void }
 
@@ -67,11 +67,7 @@ export default function SettingsDialog({ status, onChange }: Props) {
     <Dialog open={section !== null} onOpenChange={(o) => !o && openSettings(null)}>
       <DialogContent className="h-[min(640px,calc(100dvh-2rem))] gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-[860px]">
         <DialogTitle className="sr-only">{t('Settings')}</DialogTitle>
-        <DialogDescription className="sr-only">
-          {chatgptOffered()
-            ? t('Appearance, editor and ChatGPT settings')
-            : t('Appearance, editor and assistant settings')}
-        </DialogDescription>
+        <DialogDescription className="sr-only">{t('Appearance, editor and ChatGPT settings')}</DialogDescription>
         <SettingsPanel value={section ?? 'general'} onValueChange={(v) => openSettings(v)} className="h-full">
           <SettingsNav title={t('Settings')} className="bg-foreground/[0.025]">
             <SettingsNavItem value="general" icon={<SunMoon />}>
@@ -217,105 +213,97 @@ function AssistantPane({ status, onChange }: Props) {
   }
 
   const s = status?.status
-  // The hosted service offers no ChatGPT plan (REFRACT_MODE=saas): the server has no routes for it.
-  const chatgpt = chatgptOffered()
   return (
     <SettingsPane
       value="assistant"
       title={t('Assistant')}
-      description={
-        chatgpt
-          ? t('Refract uses your ChatGPT plan or your own API keys for AI requests.')
-          : t('Refract uses your own API keys for AI requests. To use your ChatGPT plan, self-host Refract.')
-      }
+      description={t('Refract uses your ChatGPT plan or your own API keys for AI requests.')}
     >
-      {chatgpt && (
-        <SettingsGroup title={t('ChatGPT account')}>
-          {!status ? (
-            <SettingsRow label={t('Loading…')} />
-          ) : s?.signed_in ? (
-            <>
-              <SettingsRow
-                label={
-                  <span className="flex items-center gap-2">
-                    <CheckCircle2 className="size-4 text-success" /> {s.email}
-                  </span>
-                }
-                description={
-                  s.limit_reached
-                    ? describe({ kind: 'usage_limit', message: '' })
-                    : s.plan_granted
-                      ? t('Signed in. Requests count against your ChatGPT plan.')
-                      : describe({ kind: 'plan_not_granted', message: '' })
-                }
-              >
-                {s.plan_granted && <PlanBadge manageUsage={status.manage_usage} />}
-              </SettingsRow>
-              {status.sign_in_here && <ChatGPTSignIn again onChange={onChange} />}
-              <SettingsRow
-                label={t('Credentials')}
-                description={
-                  status.sign_in_here
-                    ? t('Signing out disconnects Refract from this ChatGPT account.')
-                    : t('Replace them after running {cmd} again.', { cmd: 'refract login' })
-                }
-              >
-                {!status.sign_in_here && (
-                  <Button size="sm" variant="secondary" disabled={busy} onClick={() => input.current?.click()}>
-                    <Upload /> {t('Replace…')}
-                  </Button>
-                )}
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={() => run(() => api('/api/chatgpt/signout', { method: 'POST' }), t('Signed out'))}
-                >
-                  {t('Sign out')}
-                </Button>
-              </SettingsRow>
-              <SettingsRow label={t('Usage')} description={t('Limits and remaining usage are managed by ChatGPT.')}>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  render={<a href={status.manage_usage} target="_blank" rel="noreferrer" />}
-                  nativeButton={false}
-                >
-                  {t('Manage usage')} <ExternalLink />
-                </Button>
-              </SettingsRow>
-            </>
-          ) : status.sign_in_here ? (
-            <>
-              <ChatGPTSignIn onChange={onChange} />
-              <SettingsRow
-                label={t('Credentials file')}
-                description={t('Signed in elsewhere with {cmd}? Upload the file it wrote.', { cmd: 'refract login' })}
-              >
-                <Button size="sm" variant="ghost" disabled={busy} onClick={() => input.current?.click()}>
-                  <Upload /> {t('Upload…')}
-                </Button>
-              </SettingsRow>
-            </>
-          ) : (
+      <SettingsGroup title={t('ChatGPT account')}>
+        {!status ? (
+          <SettingsRow label={t('Loading…')} />
+        ) : s?.signed_in ? (
+          <>
             <SettingsRow
-              stacked
-              label={t('Not connected')}
+              label={
+                <span className="flex items-center gap-2">
+                  <CheckCircle2 className="size-4 text-success" /> {s.email}
+                </span>
+              }
               description={
-                <>
-                  {t('Sign-in happens on your own computer: run')}{' '}
-                  <code className="rounded bg-muted px-1 py-0.5 text-foreground">refract login</code>, {t('choose')}{' '}
-                  <em>Continue with ChatGPT</em>, {t('then upload the credentials file it writes.')}
-                </>
+                s.limit_reached
+                  ? describe({ kind: 'usage_limit', message: '' })
+                  : s.plan_granted
+                    ? t('Signed in. Requests count against your ChatGPT plan.')
+                    : describe({ kind: 'plan_not_granted', message: '' })
               }
             >
-              <Button size="sm" disabled={busy} onClick={() => input.current?.click()}>
-                <Upload /> {t('Upload credentials…')}
+              {s.plan_granted && <PlanBadge manageUsage={status.manage_usage} />}
+            </SettingsRow>
+            {status.sign_in_here && <ChatGPTSignIn again onChange={onChange} />}
+            <SettingsRow
+              label={t('Credentials')}
+              description={
+                status.sign_in_here
+                  ? t('Signing out disconnects Refract from this ChatGPT account.')
+                  : t('Replace them after running {cmd} again.', { cmd: 'refract login' })
+              }
+            >
+              {!status.sign_in_here && (
+                <Button size="sm" variant="secondary" disabled={busy} onClick={() => input.current?.click()}>
+                  <Upload /> {t('Replace…')}
+                </Button>
+              )}
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => run(() => api('/api/chatgpt/signout', { method: 'POST' }), t('Signed out'))}
+              >
+                {t('Sign out')}
               </Button>
             </SettingsRow>
-          )}
-        </SettingsGroup>
-      )}
+            <SettingsRow label={t('Usage')} description={t('Limits and remaining usage are managed by ChatGPT.')}>
+              <Button
+                size="sm"
+                variant="ghost"
+                render={<a href={status.manage_usage} target="_blank" rel="noreferrer" />}
+                nativeButton={false}
+              >
+                {t('Manage usage')} <ExternalLink />
+              </Button>
+            </SettingsRow>
+          </>
+        ) : status.sign_in_here ? (
+          <>
+            <ChatGPTSignIn onChange={onChange} />
+            <SettingsRow
+              label={t('Credentials file')}
+              description={t('Signed in elsewhere with {cmd}? Upload the file it wrote.', { cmd: 'refract login' })}
+            >
+              <Button size="sm" variant="ghost" disabled={busy} onClick={() => input.current?.click()}>
+                <Upload /> {t('Upload…')}
+              </Button>
+            </SettingsRow>
+          </>
+        ) : (
+          <SettingsRow
+            stacked
+            label={t('Not connected')}
+            description={
+              <>
+                {t('Sign-in happens on your own computer: run')}{' '}
+                <code className="rounded bg-muted px-1 py-0.5 text-foreground">refract login</code>, {t('choose')}{' '}
+                <em>Continue with ChatGPT</em>, {t('then upload the credentials file it writes.')}
+              </>
+            }
+          >
+            <Button size="sm" disabled={busy} onClick={() => input.current?.click()}>
+              <Upload /> {t('Upload credentials…')}
+            </Button>
+          </SettingsRow>
+        )}
+      </SettingsGroup>
       <Providers onChange={() => api<ChatGPTStatus>('/api/chatgpt/status').then(onChange, () => {})} />
       <Usage />
       <SettingsGroup title={t('Chat')}>
@@ -915,12 +903,7 @@ function Providers({ onChange }: { onChange: () => void }) {
   return (
     <SettingsGroup
       title={t('API providers')}
-      description={
-        // A local model server runs on the user's computer, which the hosted service can't reach.
-        chatgptOffered()
-          ? t('Use your own API keys or a local model server. Their models appear in the model picker.')
-          : t('Use your own API keys. Their models appear in the model picker.')
-      }
+      description={t('Models from configured providers appear in the model picker.')}
     >
       {state.configured.map((c) => (
         <SettingsRow
@@ -1075,13 +1058,14 @@ function Providers({ onChange }: { onChange: () => void }) {
 }
 
 type GitHubState = { configured: boolean; connected: boolean; login?: string }
-type Device = { user_code: string; verification_uri: string; interval: number; expires_in: number }
+type Device = { user_code: string; verification_uri: string; interval: number; expires_in: number; opened?: boolean }
 
 // GitHub account, connected with the device flow: Refract shows a code, you
 // enter it on github.com, and the token stays sealed on the server.
 function Integrations() {
   const [gh, setGh] = useState<GitHubState | null>(null)
   const [device, setDevice] = useState<Device | null>(null)
+  const [copied, setCopied] = useState(false)
   const [busy, setBusy] = useState(false)
 
   const load = () => api<GitHubState>('/api/github').then(setGh, (e) => toast.error(errorText(e)))
@@ -1124,10 +1108,16 @@ function Integrations() {
 
   async function connect() {
     setBusy(true)
+    const start = api<Device>('/api/github/device', { method: 'POST' })
+    // Copied while the click still counts, so the code is ready to paste on GitHub.
+    const copying = copyWhenReady(start.then((d) => d.user_code))
     try {
-      const d = await api<Device>('/api/github/device', { method: 'POST' })
+      const d = await start
       setDevice(d)
-      window.open(d.verification_uri, '_blank', 'noopener')
+      setCopied(false)
+      copying.then(setCopied)
+      // The server opens GitHub's page itself when it runs on this computer.
+      if (!d.opened) window.open(d.verification_uri, '_blank', 'noopener')
     } catch (e) {
       toast.error(errorText(e))
     } finally {
@@ -1176,7 +1166,11 @@ function Integrations() {
           <SettingsRow
             stacked
             label={t('Enter this code on GitHub')}
-            description={t('Waiting for you to approve Refract on github.com…')}
+            description={
+              copied
+                ? t('The code is copied: paste it on GitHub and approve Refract.')
+                : t('Waiting for you to approve Refract on github.com…')
+            }
           >
             <span className="flex items-center gap-2">
               <code className="rounded-md border bg-muted px-3 py-1.5 font-mono text-lg tracking-widest">
@@ -1186,7 +1180,12 @@ function Integrations() {
                 size="icon-sm"
                 variant="ghost"
                 aria-label={t('Copy code')}
-                onClick={() => navigator.clipboard.writeText(device.user_code)}
+                onClick={() =>
+                  navigator.clipboard.writeText(device.user_code).then(
+                    () => toast.success(t('Code copied')),
+                    () => toast.error(t('Could not copy the code')),
+                  )
+                }
               >
                 <Copy />
               </Button>

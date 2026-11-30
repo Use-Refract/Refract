@@ -28,7 +28,6 @@ import (
 	"github.com/ponytojas/Refract/internal/fonts"
 	"github.com/ponytojas/Refract/internal/github"
 	"github.com/ponytojas/Refract/internal/mail"
-	"github.com/ponytojas/Refract/internal/mode"
 	"github.com/ponytojas/Refract/internal/openalex"
 	"github.com/ponytojas/Refract/internal/projects"
 	"github.com/ponytojas/Refract/internal/providers"
@@ -154,10 +153,36 @@ type runOptions struct {
 	texSeed bool
 	// wrap, when set, goes around every route, inside the host check.
 	wrap func(http.Handler) http.Handler
+	// githubClientID is used when REFRACT_GITHUB_CLIENT_ID is not set
+	// (refract local: Refract's own OAuth App, so Connect works with no setup).
+	githubClientID string
+	// openBrowser (refract local) opens a page in the person's browser. Only
+	// refract local sets it: a bare server on loopback may sit behind a reverse
+	// proxy, where the browser it would open is the server's, not the user's.
+	openBrowser func(url string) error
+}
+
+// browserOpener is the opener the server may use while listening on addr: the
+// one refract local gives it, and only on loopback.
+func (o runOptions) browserOpener(addr net.Addr) func(url string) error {
+	if o.openBrowser == nil || !onThisComputer(addr) {
+		return nil
+	}
+	return o.openBrowser
+}
+
+func checkRemovedMode(value string) error {
+	if value == "" {
+		return nil
+	}
+	return errors.New("REFRACT_MODE was removed. Unset it before starting Refract. For a former SaaS deployment, configure REFRACT_PROFILE=team and REFRACT_OUTBOUND=public. See the README section Upgrading from REFRACT_MODE")
 }
 
 // run serves Refract until ctx ends, then shuts down gracefully.
 func run(ctx context.Context, opts runOptions) error {
+	if err := checkRemovedMode(os.Getenv("REFRACT_MODE")); err != nil {
+		return err
+	}
 	// Absolute: tectonic and synctex run in other working directories.
 	dataDir, err := filepath.Abs(cmp.Or(opts.dataDir, os.Getenv("REFRACT_DATA_DIR"), "/data"))
 	if err != nil {
@@ -167,10 +192,6 @@ func run(ctx context.Context, opts runOptions) error {
 	if listen == nil {
 		logAddr = listenAddr(os.Getenv) // logged as configured, as before
 		listen = func() (net.Listener, error) { return net.Listen("tcp", logAddr) }
-	}
-	deployment, err := mode.Parse(os.Getenv("REFRACT_MODE"))
-	if err != nil {
-		return err
 	}
 	publicOnly, err := parseOutbound(os.Getenv("REFRACT_OUTBOUND"))
 	if err != nil {
@@ -197,10 +218,10 @@ func run(ctx context.Context, opts runOptions) error {
 	if w := unisolatedWarning(prof, authKind, cfg.sandbox); w != "" {
 		slog.Warn(w)
 	}
-	if err := checkDeployment(deployment, authKind, os.Getenv("REFRACT_PUBLIC_URL"), cfg.sandbox, cfg.maxWait, cfg.timeout); err != nil {
-		return err
+	if w := cloudflareCompileWarning(authKind, cfg); w != "" {
+		slog.Warn(w)
 	}
-	signup, err := parseSignup(deployment, os.Getenv("REFRACT_SIGNUP"))
+	signup, err := parseSignup(os.Getenv("REFRACT_SIGNUP"))
 	if err != nil {
 		return err
 	}
@@ -210,9 +231,6 @@ func run(ctx context.Context, opts runOptions) error {
 	}
 	base, _ := publicBase(os.Getenv("REFRACT_PUBLIC_URL"))
 	mailReady := smtp != nil && base != ""
-	if err := checkSignup(deployment, authKind, signup, mailReady); err != nil {
-		return err
-	}
 	hosts, err := newHostPolicy(os.Getenv("REFRACT_PUBLIC_URL"), os.Getenv("REFRACT_ALLOWED_HOSTS"))
 	if err != nil {
 		return err
@@ -262,12 +280,7 @@ func run(ctx context.Context, opts runOptions) error {
 		slog.Warn("REFRACT_AUTH=none: the web UI is unprotected; only use this locally or behind your own auth")
 	}
 
-	// The session also keeps per-user settings (the welcome flag), so it
-	// exists in every mode; it only talks to OpenAI where the plan is offered.
-	session := &siwc.Session{DB: db, Key: key, AllowedSubject: os.Getenv("REFRACT_ALLOWED_SUBJECT")}
-	if deployment.ChatGPT() {
-		session.OAuth = siwc.NewOAuth(ctx)
-	}
+	session := &siwc.Session{DB: db, Key: key, OAuth: siwc.NewOAuth(ctx), AllowedSubject: os.Getenv("REFRACT_ALLOWED_SUBJECT")}
 	if _, err := session.HostID(ctx); err != nil {
 		return err
 	}
@@ -275,13 +288,12 @@ func run(ctx context.Context, opts runOptions) error {
 	a := &api{
 		missingTools: missing,
 		base:         session,
-		mode:         deployment,
 		publicOnly:   publicOnly,
 		model:        os.Getenv("REFRACT_MODEL_AGENT"),
 		quick:        os.Getenv("REFRACT_MODEL_QUICK"),
 
 		canSignOut: login != nil,
-		logins:     loginsFor(ln.Addr()),
+		logins:     loginsFor(ln.Addr(), opts.browserOpener(ln.Addr())),
 
 		providers: &providers.Store{DB: db, Key: key},
 		outbound:  providers.HTTPClient(!publicOnly),
@@ -349,9 +361,10 @@ func run(ctx context.Context, opts runOptions) error {
 	acc := &access.Checker{DB: db, SkipVerified: authKind != "builtin"}
 	asa.svc.Access = acc
 	ra := &remoteAPI{svc: pa.svc, db: db, key: key, acc: acc}
-	if id := os.Getenv("REFRACT_GITHUB_CLIENT_ID"); id != "" {
+	if id := cmp.Or(os.Getenv("REFRACT_GITHUB_CLIENT_ID"), opts.githubClientID); id != "" {
 		ra.github = &github.Client{HTTP: outbound, ClientID: id, Web: "https://github.com", API: "https://api.github.com"}
 	}
+	ra.openBrowser = opts.browserOpener(ln.Addr())
 	pa.svc.OnCommit = ra.AutoPush
 	pa.svc.GitHubToken = ra.Token
 	pa.svc.HoldTurns = asa.svc.Hold
@@ -365,7 +378,7 @@ func run(ctx context.Context, opts runOptions) error {
 	// Account lifecycle (A3): sign-up, confirmation, reset and self-delete.
 	var outbox *mail.Outbox
 	if login != nil {
-		login.mode, login.public = deployment, base
+		login.public = base
 		login.signup = signup && mailReady
 		login.destroy = destroyer(pa.svc)
 		login.exports = exports

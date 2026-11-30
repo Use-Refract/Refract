@@ -23,7 +23,6 @@ import (
 	"time"
 
 	"github.com/ponytojas/Refract/internal/localkey"
-	"github.com/ponytojas/Refract/internal/mode"
 	"github.com/ponytojas/Refract/internal/store"
 )
 
@@ -157,10 +156,10 @@ type localOptions struct {
 // startLocal resolves the data folder, key and listener, then runs the server
 // until ctx ends.
 func startLocal(ctx context.Context, o localOptions) error {
-	if m, err := mode.Parse(o.getenv("REFRACT_MODE")); err != nil {
-		return err
-	} else if m == mode.SaaS {
-		return errors.New("refract local runs Refract for yourself, not as the hosted service: unset REFRACT_MODE, or run the server with plain `refract`")
+	if !o.status {
+		if err := checkRemovedMode(o.getenv("REFRACT_MODE")); err != nil {
+			return err
+		}
 	}
 	if p, err := parseProfile(o.getenv("REFRACT_PROFILE")); err != nil {
 		return err
@@ -261,6 +260,10 @@ func startLocal(ctx context.Context, o localOptions) error {
 		key:      key,
 		authKind: "none",
 		texSeed:  true,
+		// Refract's OAuth App (device flow, public client id, no secret), owned
+		// by the Use-Refract organization. REFRACT_GITHUB_CLIENT_ID overrides it.
+		githubClientID: refractGitHubClientID,
+		openBrowser:    openBrowser,
 		listen: func() (net.Listener, error) {
 			if o.embedded && !o.portSet && o.getenv("REFRACT_ADDR") == "" {
 				return listenTCP(&net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)}) // a free port
@@ -548,6 +551,10 @@ func writeAndSync(f *os.File, data []byte) error {
 	}
 	return err
 }
+
+// refractGitHubClientID is the client id of Refract's GitHub OAuth App. It is
+// public: it names the app on GitHub's authorization page and grants nothing.
+const refractGitHubClientID = "Ov23liYnkF9XAiPRni54"
 
 func listenTCP(a *net.TCPAddr) (net.Listener, error) { return net.ListenTCP("tcp", a) }
 
