@@ -170,9 +170,18 @@ func TestSignInHereRoutes(t *testing.T) {
 func TestLoginsOnlyOnLoopback(t *testing.T) {
 	for addr, want := range map[string]bool{"127.0.0.1:8080": true, "[::1]:8080": true, "0.0.0.0:8080": false, "192.168.1.5:8080": false} {
 		a, _ := net.ResolveTCPAddr("tcp", addr)
-		if got := loginsFor(a) != nil; got != want {
+		if got := loginsFor(a, nil) != nil; got != want {
 			t.Errorf("%s: in-server sign-in = %v, want %v", addr, got, want)
 		}
+	}
+	// Only refract local's opener opens the browser; a bare server shows the link.
+	a, _ := net.ResolveTCPAddr("tcp", "127.0.0.1:8080")
+	if l := loginsFor(a, (runOptions{}).browserOpener(a)); l == nil || l.OpenBrowser != nil {
+		t.Errorf("a bare server on loopback opens the browser: %+v", l)
+	}
+	local := runOptions{openBrowser: func(string) error { return nil }}
+	if l := loginsFor(a, local.browserOpener(a)); l == nil || l.OpenBrowser == nil {
+		t.Errorf("refract local doesn't open the browser: %+v", l)
 	}
 }
 

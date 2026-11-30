@@ -264,6 +264,7 @@ func startLocal(ctx context.Context, o localOptions) error {
 		// Refract's OAuth App (device flow, public client id, no secret), owned
 		// by the Use-Refract organization. REFRACT_GITHUB_CLIENT_ID overrides it.
 		githubClientID: refractGitHubClientID,
+		openBrowser:    openBrowser,
 		listen: func() (net.Listener, error) {
 			if o.embedded && !o.portSet && o.getenv("REFRACT_ADDR") == "" {
 				return listenTCP(&net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)}) // a free port

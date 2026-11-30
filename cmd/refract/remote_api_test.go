@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
@@ -141,5 +142,22 @@ func TestGitHubStartOpensTheDevicePage(t *testing.T) {
 	}
 	if start(func(string) error { return errors.New("no browser") }) {
 		t.Fatal("reported opened when the browser failed")
+	}
+}
+
+// Only refract local opens pages, and only on loopback: a bare server on
+// loopback may be behind a reverse proxy, far from the user's browser.
+func TestBrowserOpenerOnlyForLocal(t *testing.T) {
+	open := func(string) error { return nil }
+	loopback := &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 8080}
+	public := &net.TCPAddr{IP: net.IPv4(0, 0, 0, 0), Port: 8080}
+	if (runOptions{}).browserOpener(loopback) != nil {
+		t.Error("a bare server on loopback got an opener")
+	}
+	if (runOptions{openBrowser: open}).browserOpener(public) != nil {
+		t.Error("a server on every interface got an opener")
+	}
+	if (runOptions{openBrowser: open}).browserOpener(loopback) == nil {
+		t.Error("refract local on loopback got no opener")
 	}
 }

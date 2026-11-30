@@ -458,7 +458,7 @@ Each user connects their own AI in **Settings → Assistant**. Every connected m
 
 Refract can use a ChatGPT subscription through "Sign in with ChatGPT", so requests count against your plan instead of an API bill. The sign-in runs on your own computer, because ChatGPT only accepts it from a local address.
 
-**Refract on your own computer** (the desktop app, `refract local`, `make dev`, or any server listening on `127.0.0.1` or `::1`): open **Settings → Assistant**, choose **Sign in with ChatGPT** and finish in the browser that opens. Refract waits for ChatGPT on `127.0.0.1:1455` and stores the credential itself; no file is written. One sign-in runs at a time per server, and it stops after 10 minutes or when you cancel it. A server listening on another address, including a container that listens on all its interfaces, doesn't offer the button.
+**Refract on your own computer** (the desktop app, `refract local`, `make dev`, or any server listening on `127.0.0.1` or `::1`): open **Settings → Assistant**, choose **Sign in with ChatGPT** and finish in the browser: the desktop app and `refract local` open it themselves, other servers show the link to open. Refract waits for ChatGPT on `127.0.0.1:1455` and stores the credential itself; no file is written. One sign-in runs at a time per server, and it stops after 10 minutes or when you cancel it. A server listening on another address, including a container that listens on all its interfaces, doesn't offer the button.
 
 **Refract on a server:**
 
