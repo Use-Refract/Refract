@@ -339,6 +339,14 @@ docker exec refract refract users list
 
 Accounts you add this way count as confirmed: you vouch for the address. People can see and end their own sessions in Settings → Account. To end all of someone's sessions for them (a lost laptop, say), run `refract users signout <email>`. After too many failed sign-ins an account waits 15 minutes; `refract users unlock <email>` lets it in at once. To delete an account with its projects (those in the trash too), chats and connections, run `refract users remove <email>`: it lists what would go, and deletes only when run again with `--yes`. With Cloudflare Access, also remove the person from your Access policy, or they get a new, empty account on their next visit.
 
+Administrators can open **Account administration** from the account menu. They can create accounts, issue new passwords, change email addresses, end Refract sessions, clear lockouts and delete accounts. Changes are logged on the server. Changing an email address ends Refract sessions and invalidates existing account links. Passwords and Refract sessions apply to Refract's built-in sign-in. With Cloudflare Access, continue to manage access and sessions through Cloudflare. Without sign-in, account administration is available only when Refract itself listens on a loopback address.
+
+To delete a member account from the administration page, confirm the deletion in the dialog. To reset a password, change an email address or delete an administrator account, enter your own Refract password. A passwordless administrator can confirm these actions with a built-in Refract session started in the past 10 minutes. If neither credential is available, use the operator CLI. The web app preserves at least one administrator across both the administration page and self-service deletion.
+
+On a new installation, the first account created by the CLI or a trusted sign-in becomes an administrator if the account list is empty. An open sign-up never grants the role. After upgrading an existing installation, grant the role to the confirmed account you trust with `refract users admin <email>` on the server.
+
+Selecting an account shows its token usage this month and disk space per project, including Git history and projects in the trash. Generated build files are excluded from disk totals. For the same report as JSON, run `refract users report <email> [since]`. Pass a Unix timestamp in seconds to choose when to start counting tokens. The default counts all recorded usage.
+
 **Export my data** in **Settings → Account** prepares a ZIP in the background and downloads it when ready. It contains current project files, including edits saved since the last commit, and a `history.bundle` for each project. Use `git clone history.bundle <directory>` to open a project's history. `projects.json` identifies projects in the trash by their `deleted_at` date and marks saved templates. Each project's `chats.json` contains its conversations and turns. The ZIP includes account settings and token totals. Refract excludes passwords, sessions, connection credentials, provider endpoints and raw provider errors. Files, commits and messages are exported as written.
 
 If a project cannot be read, the ZIP includes the remaining projects and an `errors.json` listing the omitted project IDs. Look up their names in `projects.json`. The server stages exports under `<data>/tmp/account-exports`.
@@ -643,6 +651,8 @@ refract users rename <a> <b>    change an account's email, keeping its data
 refract users signout <email>   end all of an account's sessions
 refract users unlock <email>    clear an account's failed sign-ins and email limit (--all: every account and address)
 refract users remove <email>    delete an account and everything it owns, trash included (asks for --yes)
+refract users admin <email>     grant administrator access to a confirmed account
+refract users report <email> [since]   show model usage and project disk space as JSON
 refract users export <email> <file>    write a ZIP of an account's projects, history, chats and settings
 refract users list              list accounts
 refract version                 print the version

@@ -138,7 +138,8 @@ func TestEarlyStopOnNetworkFailure(t *testing.T) {
 		t.Fatal("the fake tectonic did not start")
 	}
 	time.Sleep(100 * time.Millisecond)
-	if err := syscall.Kill(pid, 0); err == nil {
+	process, err := os.FindProcess(pid)
+	if err == nil && process.Signal(syscall.Signal(0)) == nil {
 		t.Error("tectonic is still running")
 	}
 }

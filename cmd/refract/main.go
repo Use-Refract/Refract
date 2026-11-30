@@ -62,6 +62,10 @@ Usage:
                      let an account (or everyone) sign in again after too many failed attempts
   refract users remove <email> [--yes]
                      delete an account with its projects, chats and connections
+  refract users admin <email>
+                     grant administrator access to a confirmed account
+  refract users report <email> [since]
+                     show model usage and project disk space as JSON
   refract users export <email> <file>
                      write an account archive with projects, history and chats
   refract users list list accounts
@@ -307,6 +311,7 @@ func run(ctx context.Context, opts runOptions) error {
 	exports := newAccountExports(ctx, pa.svc, pa.tmp)
 	defer exports.close()
 	a.exports = exports
+	a.admin = &adminAPI{users: people, projects: pa.svc, usage: a.usage, exports: exports}
 
 	fontResolver := fonts.NewResolver(filepath.Join(dataDir, "font-cache"))
 	fontResolver.Offline = os.Getenv("REFRACT_FONT_DOWNLOADS") == "0"
@@ -380,7 +385,7 @@ func run(ctx context.Context, opts runOptions) error {
 	if login != nil {
 		login.public = base
 		login.signup = signup && mailReady
-		login.destroy = destroyer(pa.svc)
+		login.destroy = pa.svc.DestroyOwnedProjects
 		login.exports = exports
 		if mailReady {
 			outbox = mail.NewOutbox(smtp)
@@ -393,7 +398,7 @@ func run(ctx context.Context, opts runOptions) error {
 
 	app := http.NewServeMux()
 	// Every API route goes through the route table and its access check.
-	registerRoutes(&router{mux: app, acc: acc}, a, pa, ca, asa, ra, pp, login)
+	registerRoutes(&router{mux: app, acc: acc, disableAdmin: authKind == "none" && !loopbackListener(ln.Addr())}, a, pa, ca, asa, ra, pp, login)
 	app.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
 	app.Handle("/", web.Handler())
 

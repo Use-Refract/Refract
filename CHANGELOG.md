@@ -6,6 +6,7 @@ Notable changes to Refract. The format follows [Keep a Changelog](https://keepac
 
 ### Added
 
+- Administrators can create, rename, unlock and delete accounts, reset passwords, and end sessions from **Account administration**. The page also shows each account's model usage and project disk space. Run `refract users admin <email>` to grant the role or `refract users report <email> [since]` for the same report as JSON.
 - **Settings → Account → Export my data** downloads a ZIP with the account's current project files, Git history, chats, and settings. The project list marks items in the trash. Provider and sign-in credentials are excluded. Administrators can make the same archive with `refract users export <email> <file>`.
 - Connecting GitHub works with no setup in `refract local` and the Mac app: they use Refract's own OAuth App (device flow) unless `REFRACT_GITHUB_CLIENT_ID` names another. There, Refract opens GitHub's page in the browser itself; a server, even one on loopback behind a reverse proxy, leaves that to the link in Settings.
 - The macOS app is part of every release: a signed and notarized disk image per architecture (`Refract-arm64.dmg`, `Refract-amd64.dmg`) with its update feed, and a Homebrew cask (`brew install --cask use-refract/tap/refract-app`). A release fails instead of publishing an app that isn't signed and notarized. Uninstalling the app, even with `--zap`, keeps your projects and key.
