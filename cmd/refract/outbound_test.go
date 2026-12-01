@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -39,6 +40,9 @@ func TestGitAtLeast237(t *testing.T) {
 // An unsupported git must stop startup before refract.db (or the data folder)
 // is created.
 func TestOutboundPublicChecksGitBeforeOpeningDatabase(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the git stub is a shell script, which Windows can't run as a program")
+	}
 	stub := filepath.Join(t.TempDir(), "git")
 	if err := os.WriteFile(stub, []byte("#!/bin/sh\necho 'git version 2.36.9'\n"), 0o755); err != nil {
 		t.Fatal(err)

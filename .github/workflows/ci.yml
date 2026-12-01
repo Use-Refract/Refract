@@ -95,21 +95,15 @@ jobs:
           path: web/test-results
           if-no-files-found: ignore
 
-  # Windows has no openat: build outputs are opened with checks that the file
-  # and folder opened are the ones checked. Run those tests where they apply.
+  # The server runs on Windows (desktop app, Windows package): every package's
+  # tests run there, and a test that can't skips itself with its reason.
   windows:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - name: Confined build outputs
-        run: |
-          go test ./internal/compile/ -run 'OpenOutput|ReadsThroughChecked' -v
-          go test ./cmd/refract/ -run 'OutputDownloads' -v
-      - name: One local instance per data folder
-        run: go test ./cmd/refract/ -run 'SecondLocal|LocalStartsAfterKill|LocalDifferentFolders|LocalLock|LocalCheck|LocalStatus|LocalWaits|LocalGivesUp' -v
-      - name: Local secret key
-        run: go test ./cmd/refract/ -run 'ResolveLocalKey' -v
+      - name: Go tests
+        run: go test ./...

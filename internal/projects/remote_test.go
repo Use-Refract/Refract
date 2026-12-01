@@ -24,10 +24,19 @@ func remoteProject(t *testing.T) (s *Service, id, bare string) {
 	if _, err := git(ownerCtx, t.TempDir(), "init", "-q", "--bare", bare); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetRemote(ownerCtx, id, Remote{URL: "file://" + bare, Token: "secret"}, true); err != nil {
+	if err := s.SetRemote(ownerCtx, id, Remote{URL: fileURL(bare), Token: "secret"}, true); err != nil {
 		t.Fatal(err)
 	}
 	return s, id, bare
+}
+
+// fileURL is the file:// URL of a local path: file:///D:/x on Windows, file:///tmp/x elsewhere.
+func fileURL(path string) string {
+	p := filepath.ToSlash(path)
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	return "file://" + p
 }
 
 // elsewhere commits a file in another clone of the remote and pushes it.
@@ -36,7 +45,7 @@ func elsewhere(t *testing.T, bare, rel, body string) {
 	ctx := ownerCtx
 	dir := filepath.Join(t.TempDir(), "clone")
 	allow := []string{"-c", "protocol.file.allow=always"}
-	if _, err := git(ctx, t.TempDir(), append(allow, "clone", "-q", "file://"+bare, dir)...); err != nil {
+	if _, err := git(ctx, t.TempDir(), append(allow, "clone", "-q", fileURL(bare), dir)...); err != nil {
 		t.Fatal(err)
 	}
 	os.WriteFile(filepath.Join(dir, rel), []byte(body), 0o644)
