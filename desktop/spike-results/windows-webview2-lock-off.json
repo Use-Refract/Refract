@@ -1,0 +1,761 @@
+{
+  "app_version": "0.0.1",
+  "canary_requests": [
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "declarative-html",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /decl/link-css HTTP/1.1",
+      "secFetchDest": "style",
+      "secFetchSite": "same-site",
+      "t": 1796136277152,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "declarative-html",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /decl/css-import HTTP/1.1",
+      "secFetchDest": "style",
+      "secFetchSite": "same-site",
+      "t": 1796136277152,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "declarative-html",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /decl/img HTTP/1.1",
+      "secFetchDest": "image",
+      "secFetchSite": "same-site",
+      "t": 1796136277152,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "declarative-html",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /decl/script HTTP/1.1",
+      "secFetchDest": "script",
+      "secFetchSite": "same-site",
+      "t": 1796136277152,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "declarative-html",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /decl/preload HTTP/1.1",
+      "secFetchDest": "image",
+      "secFetchSite": "same-site",
+      "t": 1796136277153,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "declarative-html",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /decl/poster HTTP/1.1",
+      "secFetchDest": "image",
+      "secFetchSite": "same-site",
+      "t": 1796136277153,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "declarative-html",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /decl/svg-inline-image HTTP/1.1",
+      "secFetchDest": "image",
+      "secFetchSite": "same-site",
+      "t": 1796136277155,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "declarative-html",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /decl/prefetch HTTP/1.1",
+      "secFetchDest": "empty",
+      "secFetchSite": "same-site",
+      "t": 1796136277155,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "declarative-html",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /decl/iframe HTTP/1.1",
+      "secFetchDest": "iframe",
+      "secFetchSite": "same-site",
+      "t": 1796136277158,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "declarative-html",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /decl/css-bg HTTP/1.1",
+      "secFetchDest": "image",
+      "secFetchSite": "same-site",
+      "t": 1796136277161,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": false,
+      "cookieHeader": false,
+      "origin": "http://127.0.0.1:59149",
+      "phase": "declarative-html",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /decl/font HTTP/1.1",
+      "secFetchDest": "font",
+      "secFetchSite": "same-site",
+      "t": 1796136277175,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "declarative-html",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /decl/video HTTP/1.1",
+      "secFetchDest": "video",
+      "secFetchSite": "same-site",
+      "t": 1796136277176,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "declarative-html",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /decl/audio HTTP/1.1",
+      "secFetchDest": "audio",
+      "secFetchSite": "same-site",
+      "t": 1796136277177,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "declarative-html",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /decl/embed HTTP/1.1",
+      "secFetchDest": "embed",
+      "secFetchSite": "same-site",
+      "t": 1796136277179,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "declarative-html",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /decl/object HTTP/1.1",
+      "secFetchDest": "object",
+      "secFetchSite": "same-site",
+      "t": 1796136277179,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "declarative-html",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /decl/icon HTTP/1.1",
+      "secFetchDest": "image",
+      "secFetchSite": "same-site",
+      "t": 1796136277187,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "declarative-html",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /decl/meta-refresh HTTP/1.1",
+      "secFetchDest": "document",
+      "secFetchSite": "same-site",
+      "t": 1796136280198,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "declarative-html",
+      "referer": "http://127.0.0.1:59148/decl/meta-refresh",
+      "request": "GET /favicon.ico HTTP/1.1",
+      "secFetchDest": "image",
+      "secFetchSite": "same-origin",
+      "t": 1796136280216,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "declarative-svg",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /decl/svg-css-import HTTP/1.1",
+      "secFetchDest": "style",
+      "secFetchSite": "same-site",
+      "t": 1796136285175,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "declarative-svg",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /decl/svg-image HTTP/1.1",
+      "secFetchDest": "image",
+      "secFetchSite": "same-site",
+      "t": 1796136285179,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "declarative-svg",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /decl/svg-xlink-image HTTP/1.1",
+      "secFetchDest": "image",
+      "secFetchSite": "same-site",
+      "t": 1796136285179,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "declarative-svg",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /decl/svg-foreign-img HTTP/1.1",
+      "secFetchDest": "image",
+      "secFetchSite": "same-site",
+      "t": 1796136285182,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "js-vectors",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /js/img HTTP/1.1",
+      "secFetchDest": "image",
+      "secFetchSite": "same-site",
+      "t": 1796136291276,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "js-vectors",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /js/script HTTP/1.1",
+      "secFetchDest": "script",
+      "secFetchSite": "same-site",
+      "t": 1796136291281,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "js-vectors",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /js/fetch HTTP/1.1",
+      "secFetchDest": "empty",
+      "secFetchSite": "same-site",
+      "t": 1796136291283,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": "http://127.0.0.1:59149",
+      "phase": "js-vectors",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /js/fetch-cors HTTP/1.1",
+      "secFetchDest": "empty",
+      "secFetchSite": "same-site",
+      "t": 1796136291285,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": "http://127.0.0.1:59149",
+      "phase": "js-vectors",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /js/xhr HTTP/1.1",
+      "secFetchDest": "empty",
+      "secFetchSite": "same-site",
+      "t": 1796136291287,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": "http://127.0.0.1:59149",
+      "phase": "js-vectors",
+      "referer": null,
+      "request": "GET /js/ws HTTP/1.1",
+      "secFetchDest": null,
+      "secFetchSite": null,
+      "t": 1796136291290,
+      "upgrade": "websocket"
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": "http://127.0.0.1:59149",
+      "phase": "js-vectors",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /js/es HTTP/1.1",
+      "secFetchDest": "empty",
+      "secFetchSite": "same-site",
+      "t": 1796136291291,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "js-vectors",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /js/iframe HTTP/1.1",
+      "secFetchDest": "iframe",
+      "secFetchSite": "same-site",
+      "t": 1796136291296,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": "http://127.0.0.1:59149",
+      "phase": "js-vectors",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "POST /js/form HTTP/1.1",
+      "secFetchDest": "iframe",
+      "secFetchSite": "same-site",
+      "t": 1796136291301,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "js-vectors",
+      "referer": null,
+      "request": "GET /js/worker-fetch HTTP/1.1",
+      "secFetchDest": "empty",
+      "secFetchSite": "same-site",
+      "t": 1796136291308,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "js-vectors",
+      "referer": null,
+      "request": "GET /js/worker-importscripts HTTP/1.1",
+      "secFetchDest": "script",
+      "secFetchSite": "same-site",
+      "t": 1796136291309,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "js-vectors",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /js/css-import HTTP/1.1",
+      "secFetchDest": "style",
+      "secFetchSite": "same-site",
+      "t": 1796136291312,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "js-vectors",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /js/prefetch HTTP/1.1",
+      "secFetchDest": "empty",
+      "secFetchSite": "same-site",
+      "t": 1796136291313,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "js-vectors",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /js/preload HTTP/1.1",
+      "secFetchDest": "image",
+      "secFetchSite": "same-site",
+      "t": 1796136291313,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": "http://127.0.0.1:59149",
+      "phase": "js-vectors",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "POST /js/beacon HTTP/1.1",
+      "secFetchDest": "empty",
+      "secFetchSite": "same-site",
+      "t": 1796136291313,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "js-vectors",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /js/link-css HTTP/1.1",
+      "secFetchDest": "style",
+      "secFetchSite": "same-site",
+      "t": 1796136291314,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "js-vectors",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /js/keepalive HTTP/1.1",
+      "secFetchDest": "empty",
+      "secFetchSite": "same-site",
+      "t": 1796136291315,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "js-vectors",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /js/css-content HTTP/1.1",
+      "secFetchDest": "image",
+      "secFetchSite": "same-site",
+      "t": 1796136291325,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "js-vectors",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /js/css-bg HTTP/1.1",
+      "secFetchDest": "image",
+      "secFetchSite": "same-site",
+      "t": 1796136291325,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "js-vectors",
+      "referer": "http://127.0.0.1:59149/",
+      "request": "GET /js/navigation HTTP/1.1",
+      "secFetchDest": "document",
+      "secFetchSite": "same-site",
+      "t": 1796136294883,
+      "upgrade": null
+    },
+    {
+      "carriesRefractEmbed": true,
+      "cookieHeader": true,
+      "origin": null,
+      "phase": "js-vectors",
+      "referer": "http://127.0.0.1:59148/js/navigation",
+      "request": "GET /favicon.ico HTTP/1.1",
+      "secFetchDest": "image",
+      "secFetchSite": "same-origin",
+      "t": 1796136294915,
+      "upgrade": null
+    }
+  ],
+  "canary_summary": {
+    "requests": 43,
+    "withRefractEmbed": 42
+  },
+  "cookie_jar_after_load": [
+    {
+      "domain": "127.0.0.1",
+      "expires": "Some(Session)",
+      "httpOnly": true,
+      "name": "refract_embed",
+      "sameSite": "Some(Strict)"
+    }
+  ],
+  "cookie_jar_after_set": {
+    "cookies": [
+      {
+        "domain": "127.0.0.1",
+        "expires": "Some(Session)",
+        "httpOnly": true,
+        "name": "refract_embed",
+        "path": "/",
+        "sameSite": "Some(Strict)",
+        "secure": false,
+        "valueLen": 64
+      }
+    ],
+    "ms": 0
+  },
+  "cookie_jar_before_set_all_hosts": [],
+  "cookie_jar_would_send_to_canary": [
+    "refract_embed"
+  ],
+  "download_finished": [
+    {
+      "path": "C:\\x3\\off\\out\\downloads\\Thesis_ Draft_2_fdp.zip",
+      "success": true
+    },
+    {
+      "path": null,
+      "success": false
+    }
+  ],
+  "download_requested": [
+    {
+      "cleaned": "Thesis_ Draft_2_fdp.zip",
+      "suggested": "C:\\Users\\test\\Downloads\\Thesis_ Draft_2_fdp.zip",
+      "url": "blob:http://127.0.0.1:59146/ed18608d-f69f-4da5-bd11-ecc861086983"
+    },
+    {
+      "cleaned": "main.tex",
+      "suggested": "C:\\Users\\test\\Downloads\\main.tex",
+      "url": "http://127.0.0.1:59146/api/projects/fabfcfa97dec9ced/file?path=main.tex"
+    }
+  ],
+  "downloads_step": "blob done",
+  "engine": "158.0.4370.45",
+  "flush_round_trips": [
+    {
+      "ms": 3,
+      "ok": true
+    },
+    {
+      "ms": 1,
+      "ok": true
+    },
+    {
+      "ms": 1,
+      "ok": true
+    },
+    {
+      "ms": 1,
+      "ok": true
+    },
+    {
+      "ms": 1,
+      "ok": true
+    }
+  ],
+  "js_probe_page_report": {
+    "anchor_blank": "clicked",
+    "beacon": "true",
+    "css_url": "added",
+    "eventsource": "error",
+    "fetch": "type opaque",
+    "fetch_cors": "rejected TypeError: Failed to fetch",
+    "fetch_keepalive": "ok",
+    "form_post": "submitted",
+    "iframe": "added",
+    "img": "error",
+    "origin": "http://127.0.0.1:59149",
+    "prefetch": "added",
+    "script": "error",
+    "websocket": "error",
+    "window_open": "null",
+    "worker_blob": "fetched",
+    "worker_direct": "threw SecurityError: Failed to construct 'Worker': Script at 'http://127.0.0.1:59148/js/worker-direct' cannot be accessed from origin 'http://127.0.0.1:59149'.",
+    "xhr": "status 0"
+  },
+  "lock_on": false,
+  "new_window_requested": [
+    "http://127.0.0.1:59148/app/window-open",
+    "http://127.0.0.1:59148/js/window-open"
+  ],
+  "page:app_window_open": [
+    {
+      "opened": "null"
+    }
+  ],
+  "page:cookie": [
+    {
+      "apiBody": "[{\"id\":\"fabfcfa97dec9ced\",\"name\":\"spike\",\"main_file\":\"main.t",
+      "apiStatus": 200,
+      "bodyLen": 99,
+      "docCookie": "",
+      "href": "http://127.0.0.1:59146/",
+      "navStatus": 200,
+      "readable": false,
+      "rootChildren": 2
+    }
+  ],
+  "page:ipc_frame:file": [
+    {
+      "info": {
+        "href": "chrome-error://chromewebdata/",
+        "internals": true,
+        "origin": "null",
+        "top": false
+      },
+      "ipc": {
+        "host_flush_result": "ERR:Origin header is not a valid URL",
+        "plugin:app|version": "ERR:Origin header is not a valid URL",
+        "plugin:dialog|open": "ERR:Origin header is not a valid URL",
+        "plugin:event|listen": "ERR:Origin header is not a valid URL",
+        "plugin:opener|open_url": "ERR:Origin header is not a valid URL",
+        "plugin:path|resolve_directory": "ERR:Origin header is not a valid URL",
+        "plugin:updater|check": "ERR:Origin header is not a valid URL",
+        "plugin:webview|webview_close": "ERR:Origin header is not a valid URL",
+        "plugin:window|close": "ERR:Origin header is not a valid URL",
+        "selftest_secret": "ERR:Origin header is not a valid URL"
+      }
+    }
+  ],
+  "page:ipc_top": [
+    {
+      "info": {
+        "href": "http://127.0.0.1:59146/",
+        "internals": true,
+        "origin": "http://127.0.0.1:59146",
+        "top": true
+      },
+      "ipc": {
+        "host_flush_result": "OK:null",
+        "plugin:app|version": "ERR:Command plugin:app|version not allowed by ACL",
+        "plugin:dialog|open": "ERR:Command plugin:dialog|open not allowed by ACL",
+        "plugin:event|listen": "ERR:Command plugin:event|listen not allowed by ACL",
+        "plugin:opener|open_url": "ERR:Command plugin:opener|open_url not allowed by ACL",
+        "plugin:path|resolve_directory": "ERR:Command plugin:path|resolve_directory not allowed by ACL",
+        "plugin:updater|check": "ERR:Command plugin:updater|check not allowed by ACL",
+        "plugin:webview|webview_close": "ERR:Command plugin:webview|webview_close not allowed by ACL",
+        "plugin:window|close": "ERR:Command plugin:window|close not allowed by ACL",
+        "selftest_secret": "ERR:Command selftest_secret not allowed by ACL"
+      }
+    }
+  ],
+  "page:workspace": [
+    {
+      "canvases": 3,
+      "codemirror": {
+        "editor": true,
+        "lines": 38
+      },
+      "compileToCanvasMs": 4922,
+      "errors": [],
+      "paintedSamples": 1677,
+      "pdfCanvas": true,
+      "textLayer": 139,
+      "title": "spike · Refract"
+    }
+  ],
+  "page:workspace_diag": [
+    {
+      "hasFocus": true,
+      "resources": [
+        "/api/projects/fabfcfa97dec9ced/pdf",
+        "/api/projects/fabfcfa97dec9ced/pdf",
+        "/assets/pdf.worker.min-CIqJB0yW.mjs"
+      ],
+      "visibility": "visible",
+      "workers": {
+        "/assets/pdf.worker.min-CIqJB0yW.mjs": "message",
+        "blob": "message"
+      }
+    }
+  ],
+  "ports": {
+    "app": 59146,
+    "canary": 59148,
+    "probePage": 59149
+  },
+  "process_kill": {
+    "killSeconds": 0.015914,
+    "leftoverAfterKill": [
+      "refract:4500"
+    ],
+    "processesDuringHungCompile": [
+      "refract:9480",
+      "refract:4500",
+      "refract:7700",
+      "tectonic:10828"
+    ],
+    "startupSeconds": 0.753301291
+  },
+  "project_files": [
+    {
+      "file": "probe.html",
+      "status": 204
+    },
+    {
+      "file": "probe.svg",
+      "status": 204
+    },
+    {
+      "file": "ipc.html",
+      "status": 204
+    }
+  ],
+  "quit": {
+    "flush": {
+      "ms": 5,
+      "ok": true
+    },
+    "stdinClose": {
+      "exitedGracefully": true,
+      "seconds": 0.050830167
+    }
+  },
+  "ready_line": "{\"state\":\"ready\",\"url\":\"http://127.0.0.1:59146\",\"pid\":9480,\"version\":\"dev\",\"dataDir\":\"C:\\\\x3\\\\off\\\\data\",\"lockFile\":\"C:\\\\x3\\\\off\\\\data\\\\local.lock\"}",
+  "runtime": "\\\\?\\C:\\Users\\test\\AppData\\Local\\Programs\\Refract\\runtime",
+  "secret_command_hits": 0,
+  "server_pid": 9480
+}

@@ -1,0 +1,19 @@
+{
+  "app_version": "0.0.1",
+  "engine": "158.0.4370.45",
+  "ready_line": "{\"state\":\"ready\",\"url\":\"http://127.0.0.1:51867\",\"pid\":1312,\"version\":\"dev\",\"dataDir\":\"C:\\\\x3\\\\ugood\\\\data\",\"lockFile\":\"C:\\\\x3\\\\ugood\\\\data\\\\local.lock\"}",
+  "runtime": "\\\\?\\C:\\Users\\test\\AppData\\Local\\Programs\\Refract\\runtime",
+  "server_pid": 1312,
+  "update_before_install": {
+    "flush": false,
+    "processesStillRunning": [],
+    "serverStop": {
+      "graceful": true,
+      "seconds": 0.050362583
+    }
+  },
+  "update_check": {
+    "current": "0.0.1",
+    "version": "0.0.2"
+  }
+}

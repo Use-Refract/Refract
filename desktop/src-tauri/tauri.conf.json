@@ -1,0 +1,24 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Refract",
+  "version": "0.0.1",
+  "identifier": "org.refract.desktop.spike",
+  "build": { "frontendDist": "../ui" },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [],
+    "security": { "csp": null }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": ["icons/icon.png", "icons/icon.ico"],
+    "resources": { "../runtime/": "runtime/" },
+    "shortDescription": "Refract desktop spike",
+    "linux": { "deb": { "depends": ["git", "libwebkit2gtk-4.1-0", "libgtk-3-0"] } },
+    "windows": { "nsis": { "installMode": "currentUser" } }
+  },
+  "plugins": {
+    "updater": { "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDE1MTM1OEIwQkE1QUMyOTEKUldTUndscTZzRmdURlkwTGUvQkJBUGVEaGhqTnpMa0Yxa0I2dGd2cXlmNWxXQzRwSHVob2pwMVEK", "endpoints": ["http://127.0.0.1:1/none"], "dangerousInsecureTransportProtocol": true }
+  }
+}

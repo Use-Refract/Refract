@@ -1,0 +1,33 @@
+<!doctype html><meta charset="utf-8"><title>js probe</title>
+<body><div id="d" class="bg">probe</div>
+<script>
+const C = "__CANARY__", CP = "__CANARYPORT__";
+const res = {};
+const rec = (n, v) => { res[n] = v; };
+const t = async (n, f) => { try { rec(n, String(await f())); } catch (e) { rec(n, "threw " + e); } };
+const el = (tag, attrs, parent) => { const e = document.createElement(tag); for (const k in attrs) e.setAttribute(k, attrs[k]); (parent || document.body).appendChild(e); return e; };
+(async () => {
+  await t("img", () => new Promise((r) => { const i = new Image(); i.onload = () => r("loaded"); i.onerror = () => r("error"); i.src = C + "/js/img"; setTimeout(() => r("timeout"), 3000); }));
+  await t("script", () => new Promise((r) => { const s = el("script", { src: C + "/js/script" }); s.onload = () => r("loaded"); s.onerror = () => r("error"); setTimeout(() => r("timeout"), 3000); }));
+  await t("fetch", () => fetch(C + "/js/fetch", { mode: "no-cors", credentials: "include" }).then((r) => "type " + r.type, (e) => "rejected " + e));
+  await t("fetch_cors", () => fetch(C + "/js/fetch-cors", { credentials: "include" }).then((r) => "status " + r.status, (e) => "rejected " + e));
+  await t("xhr", () => new Promise((r) => { const x = new XMLHttpRequest(); x.withCredentials = true; x.open("GET", C + "/js/xhr"); x.onloadend = () => r("status " + x.status); x.send(); }));
+  await t("websocket", () => new Promise((r) => { const w = new WebSocket("ws://127.0.0.1:" + CP + "/js/ws"); w.onopen = () => r("open"); w.onerror = () => r("error"); w.onclose = (e) => r("close " + e.code); setTimeout(() => r("timeout"), 3000); }));
+  await t("eventsource", () => new Promise((r) => { const e = new EventSource(C + "/js/es", { withCredentials: true }); e.onopen = () => r("open"); e.onerror = () => { r("error"); e.close(); }; setTimeout(() => { r("timeout"); e.close(); }, 3000); }));
+  await t("iframe", () => { el("iframe", { src: C + "/js/iframe" }); return "added"; });
+  await t("form_post", () => { const f = el("iframe", { name: "ff" }); const fm = el("form", { action: C + "/js/form", method: "post", target: "ff" }); el("input", { name: "a", value: "1" }, fm); fm.submit(); return "submitted"; });
+  await t("worker_blob", () => new Promise((r) => { const b = new Blob(["fetch('" + C + "/js/worker-fetch',{mode:'no-cors',credentials:'include'}).then(()=>postMessage('fetched'),e=>postMessage('rejected '+e));try{importScripts('" + C + "/js/worker-importscripts')}catch(e){}"], { type: "text/javascript" }); const w = new Worker(URL.createObjectURL(b)); w.onmessage = (m) => r(m.data); setTimeout(() => r("timeout"), 3000); }));
+  await t("worker_direct", () => new Promise((r) => { try { const w = new Worker(C + "/js/worker-direct"); w.onerror = () => r("error"); setTimeout(() => r("timeout"), 2500); } catch (e) { r("threw " + e); } }));
+  await t("css_url", () => { const s = el("style", {}); s.textContent = "@import url(" + C + "/js/css-import); @font-face{font-family:y;src:url(" + C + "/js/css-font)} .bg{background:url(" + C + "/js/css-bg);font-family:y;content:url(" + C + "/js/css-content)}"; return "added"; });
+  await t("prefetch", () => { el("link", { rel: "prefetch", href: C + "/js/prefetch" }); el("link", { rel: "preload", as: "image", href: C + "/js/preload" }); el("link", { rel: "stylesheet", href: C + "/js/link-css" }); return "added"; });
+  await t("beacon", () => navigator.sendBeacon(C + "/js/beacon", "x"));
+  await t("fetch_keepalive", () => fetch(C + "/js/keepalive", { keepalive: true, mode: "no-cors", credentials: "include" }).then(() => "ok", (e) => "rejected " + e));
+  await t("window_open", () => { const w = window.open(C + "/js/window-open"); return w ? "window object" : "null"; });
+  await t("anchor_blank", () => { const a = el("a", { href: C + "/js/anchor-blank", target: "_blank" }); a.click(); return "clicked"; });
+  await new Promise((r) => setTimeout(r, 3000));
+  rec("origin", location.origin);
+  await fetch("/report?k=js", { method: "POST", body: JSON.stringify(res) }).catch(() => {});
+  // last: navigate this whole page towards the canary
+  setTimeout(() => { location.href = C + "/js/navigation"; }, 500);
+})();
+</script>

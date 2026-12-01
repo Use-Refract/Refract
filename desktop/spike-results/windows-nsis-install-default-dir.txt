@@ -1,0 +1,12 @@
+[default] data folder before: 3 files
+[default] installer exit=0 in 46s
+[default] uninstall key: InstallLocation="C:\Users\test\AppData\Local\Refract" UninstallString="C:\Users\test\AppData\Local\Refract\uninstall.exe"
+[default] install dir: C:\Users\test\AppData\Local\Refract  (data folder is C:\Users\test\AppData\Local\Refract)
+[default] files in install dir: 933
+[default] top level: projects, runtime, refract-desktop-spike.exe, refract.db, secret.key, uninstall.exe
+[default] runtime files: 928
+[default] data folder after install: 933 files; identical to before for the 4 stand-ins: True
+[default] start menu: Refract.lnk
+[default] uninstall exit=0; install dir exists: True
+[default] data folder after uninstall: 3 files; byte-identical to before: True
+[default] registry key after uninstall: False
