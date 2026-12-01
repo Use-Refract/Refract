@@ -128,12 +128,13 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      # Linux amd64 hosted runners hang in this step (the job never ends and can't be cancelled);
-      # the same script passes on Linux arm64 and in an amd64 container, so it is not run there yet.
       - name: Build refract for the offline test
-        if: ${{ !(matrix.os == 'linux' && matrix.arch == 'amd64') }}
         timeout-minutes: 10
         run: CGO_ENABLED=0 go build -o "$RUNNER_TEMP/refract${{ matrix.os == 'windows' && '.exe' || '' }}" ./cmd/refract
+      # Linux amd64 hosted runners hang when the script runs on the host (the job never ends and
+      # can't be cancelled); the same script passes on Linux arm64 and in an amd64 container, so on
+      # amd64 it runs in a clean Ubuntu 24.04 container as an ordinary user with passwordless sudo
+      # (the script blocks the network with `unshare -n`, which the privileged container allows).
       - name: Offline first PDF with refract local
         if: ${{ !(matrix.os == 'linux' && matrix.arch == 'amd64') }}
         timeout-minutes: 15
@@ -143,3 +144,22 @@ jobs:
           else
             scripts/smoke-offline.sh "$RUNNER_TEMP/refract" "$PWD/runtime" '${{ matrix.os }}'
           fi
+      - name: Offline first PDF with refract local (container)
+        if: ${{ matrix.os == 'linux' && matrix.arch == 'amd64' }}
+        timeout-minutes: 15
+        run: |
+          docker run --rm --privileged --platform linux/amd64 \
+            -v "$PWD:/work" -v "$RUNNER_TEMP:/runner-temp" -w /work ubuntu:24.04 sh -ec '
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update -qq
+              apt-get install -y -qq --no-install-recommends sudo git curl ca-certificates python3 iproute2 util-linux >/dev/null
+              useradd -m tester
+              echo "tester ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/tester
+              # What the test needs is read-only here, so give it copies it can own.
+              mkdir /home/tester/in
+              cp -a /work/scripts /home/tester/in/scripts
+              cp -a /work/runtime /home/tester/in/runtime
+              cp /runner-temp/refract /home/tester/in/refract
+              chown -R tester /home/tester/in
+              su tester -c "cd /home/tester/in && scripts/smoke-offline.sh /home/tester/in/refract /home/tester/in/runtime linux"
+            '

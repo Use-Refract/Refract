@@ -21,8 +21,8 @@ WinGet's nested executable paths depend on that layout.
   `bin/` folder (`../libexec/refract/` from the executable), and the same folder as the
   executable on Windows. #53 makes `refract` resolve its tools there. Desktop apps
   (macOS, Windows) ship private copies of Git with the helper executables and libraries
-  it needs, Tectonic, SyncTeX and ripgrep (see "Bundled tools"). Debian/Ubuntu packages do not bundle Git:
-  they declare it as a package dependency (`Depends: git`) and use the system copy.
+  it needs, Tectonic, SyncTeX and ripgrep (see "Bundled tools"). Debian/Ubuntu packages and the Linux tarball do not bundle Git:
+  the `.deb` declares it as a package dependency (`Depends: git`) and uses the system copy.
 - Licences and notices, and the documentation.
 - A desktop entry and icons for graphical installs.
 - Versions, checksums and redistribution terms (licences) of every bundled tool must be
@@ -31,8 +31,8 @@ WinGet's nested executable paths depend on that layout.
   `brew services`, or a systemd user unit in `/usr/lib/systemd/user/`. It runs
   `refract local --no-browser` as the person, and only once they start it.
 
-Today's packages (Homebrew formula, WinGet, `.deb`, portable archives) contain only the
-binary and documentation; #58–#60 add the bundled tools to them.
+The Windows x64 zip (#60) and the Linux `.deb` and `.tar.gz` (#59) carry the bundled tools; the
+Homebrew formula still contains only the binary and documentation (#58).
 
 ## What a package must not do
 
@@ -148,6 +148,29 @@ manifest and checksums; the release stops when one is missing. The desktop app a
 `refract-<tag>-windows-arm64.zip` stays the CLI alone (`refract.exe`, README, LICENSE, no
 `Refract.cmd`) because there is no Windows arm64 tools archive (Gaps, above): `refract login` works,
 and `refract local` needs Tectonic, SyncTeX, ripgrep and Git installed and on the `PATH`.
+
+**Linux packages (#59).** Both carry Tectonic, SyncTeX, ripgrep, the TeX seed, the licences and the manifest
+of `refract-tools-<tag>-linux-<arch>.tar.gz` (all static: musl builds), but no Git: the Linux tools archive has
+none by design.
+
+- `refract_<version>_<arch>.deb` (`scripts/package-deb.sh`): `/usr/bin/refract` and `/usr/libexec/refract/`
+  (the folder `internal/tools` resolves from `/usr/bin/refract`), `Depends: git`, the launcher
+  `/usr/share/applications/refract.desktop` ("Refract (browser)": `refract local`, which opens the browser; the name
+  differs from the desktop app's entry), its icon in `/usr/share/icons/hicolor/` (`packaging/linux/`) and the user unit
+  `/usr/lib/systemd/user/refract.service` (`refract local --no-browser`), which nothing enables. Everything is owned
+  by root and not writable by group or others (`dpkg-deb --root-owner-group`), as Refract's trust check requires
+  of the bundled folder. There are no maintainer scripts, so installing creates no data and removing the package
+  leaves `~/.local/share/refract` (and the key in the keyring) alone.
+- `refract-<tag>-linux-<arch>.tar.gz` (`scripts/package-linux.py`): `bin/refract` and `libexec/refract/` in the
+  folder `refract-<tag>-linux-<arch>/`, with README and LICENSE. It needs `git` on the `PATH`.
+
+The `linux-package` job of `release.yml` builds both from the build job's CLI tarball and the tools archive, and
+`tools-archive.py package <.tar.gz|.deb> <tag> <arch>` checks them (every required tool, licence, manifest
+checksum, executable bits, root ownership, no group or other write access); the release stops when one is
+missing. The `cli-smoke` job installs the `.deb` on a clean Ubuntu runner (apt pulls Git), starts
+`refract local --no-browser`, compiles a first PDF and checks the startup log shows `source=bundled` for
+`tectonic`, `synctex` and `rg`. On `linux/amd64` the `smoke` job of `tools.yml` runs the offline smoke test in an
+Ubuntu 24.04 container, because it hangs on the hosted runner itself.
 
 The macOS app (#66, `macos/`) unpacks one into `Refract.app/Contents/Resources/Server/libexec/refract/`
 with `refract` in `Server/bin/`: not `Contents/Helpers`, whose files codesign treats as nested code
@@ -292,10 +315,10 @@ packages never include `server/` files or the server's system-wide unit.
 
 The release workflow builds the six existing portable archives, including README
 and LICENSE. `scripts/package-deb.sh` packages each Linux binary with `dpkg-deb`
-(available on the Ubuntu runner). Today's CLI packages contain only `/usr/bin/refract` and
-documentation, have no maintainer scripts or required dependencies, and do not
-touch credentials when installed, upgraded or removed. The desktop Debian/Ubuntu
-package adds the Git dependency and desktop entry under the policy above. Prerelease tags use Debian's
+(available on the Ubuntu runner). The `.deb` contains `/usr/bin/refract`, the tools in
+`/usr/libexec/refract/`, documentation, a launcher with its icon and a user unit that is
+not enabled; it depends only on `git`, has no maintainer scripts, and does not
+touch data or credentials when installed, upgraded or removed ("Linux packages"). Prerelease tags use Debian's
 `~` ordering (`v0.1.2-rc1` becomes `0.1.2~rc1`).
 
 `scripts/package-metadata.py` uses Python 3.11+ and its standard library to verify
@@ -309,7 +332,7 @@ python3 scripts/package-metadata.py v0.1.2 dist /tmp/refract-packages
 
 `SHA256SUMS` covers all published files, including the packages and metadata.
 The release waits for CLI smoke tests on macOS ARM64, Linux AMD64 and Windows AMD64 (there also the extracted zip runs `refract local`);
-the Linux test installs the actual `.deb`. The other architectures are cross-built.
+the Linux test installs the actual `.deb` and runs `refract local` from it. The other architectures are cross-built.
 OAuth sign-in itself remains an interactive user step and is not exercised by CI.
 
 ## Homebrew

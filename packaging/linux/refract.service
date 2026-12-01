@@ -1,0 +1,13 @@
+# Refract as a service of your own login session (the package installs it but never enables it):
+#   systemctl --user enable --now refract.service
+# It runs `refract local`: this computer only, no sign-in, projects in ~/.local/share/refract.
+# Open http://127.0.0.1:8080 (the address `refract local` prints in the journal when that port is taken).
+[Unit]
+Description=Refract (LaTeX workspace on this computer)
+
+[Service]
+ExecStart=/usr/bin/refract local --no-browser
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
