@@ -85,7 +85,7 @@ pub fn start(runtime: &Path, data_dir: Option<&Path>, token: &str, log: &Path) -
         use windows::Win32::Foundation::HANDLE;
         use windows::Win32::System::JobObjects::{AssignProcessToJobObject, CreateJobObjectW};
         // No KILL_ON_JOB_CLOSE: an app crash must still end with a graceful stdin-close shutdown.
-        let job = unsafe { CreateJobObjectW(None, None) }.map_err(|e| format!("CreateJobObject: {e}"))?;
+        let job = unsafe { CreateJobObjectW(None, windows::core::PCWSTR::null()) }.map_err(|e| format!("CreateJobObject: {e}"))?;
         unsafe { AssignProcessToJobObject(job, HANDLE(child.as_raw_handle())) }
             .map_err(|e| format!("AssignProcessToJobObject: {e}"))?;
         job.0 as isize

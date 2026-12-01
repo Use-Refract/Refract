@@ -140,7 +140,7 @@ fn build_window(app: &AppHandle, st: &Arc<AppState>, label: &str, url: WebviewUr
     }
     let w = b.build().map_err(|e| format!("window {label}: {e}"))?;
     if st.lock_on {
-        let (tx, rx) = mpsc::channel();
+        let (tx, rx) = mpsc::channel::<Result<(), String>>();
         let os = origins(st);
         let _ = w.with_webview(move |pw| {
             #[cfg(target_os = "linux")]
@@ -326,6 +326,11 @@ fn boot(app: &AppHandle, st: &Arc<AppState>) -> Result<(), String> {
     // The window starts on the bundled loading page; the cookie goes in before the server URL loads.
     let main = build_window(app, st, "main", WebviewUrl::App("index.html".into()), init)?;
     let host = origin.host_str().unwrap().to_string();
+    if st.selftest {
+        let _ = std::fs::write(st.out_dir.join("token.txt"), &st.token);
+        let before = main.cookies().map_err(|e| e.to_string())?;
+        st.res.put("cookie_jar_before_set_all_hosts", json!(before.iter().map(|c| c.name().to_string()).collect::<Vec<_>>()));
+    }
     let t = Instant::now();
     set_cookie(&main, &st.token, &host)?;
     let jar = main.cookies_for_url(origin.clone()).map_err(|e| e.to_string())?;

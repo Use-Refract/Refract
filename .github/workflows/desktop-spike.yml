@@ -32,7 +32,7 @@ jobs:
           unzip -q tools-dl/*.zip -d desktop/runtime
           find desktop/runtime -type f | wc -l | tee runtime-files.txt
           ls desktop/runtime
-      - uses: actions/cache@v5
+      - uses: actions/cache/restore@v5
         id: cli
         with:
           path: ~/.cargo/bin/cargo-tauri.exe
@@ -40,6 +40,11 @@ jobs:
       - name: Install tauri-cli
         if: steps.cli.outputs.cache-hit != 'true'
         run: cargo install tauri-cli --locked --version 2.13.0
+      - uses: actions/cache/save@v5
+        if: always() && steps.cli.outputs.cache-hit != 'true'
+        with:
+          path: ~/.cargo/bin/cargo-tauri.exe
+          key: cargo-tauri-2.13.0-windows
       - name: Build the app and the installers
         working-directory: desktop/src-tauri
         shell: bash
