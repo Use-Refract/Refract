@@ -428,7 +428,6 @@ function ProjectList({ status }: { status: ChatGPTStatus | null }) {
           <input
             ref={folderInput}
             type="file"
-            // @ts-expect-error webkitdirectory is non-standard but supported by all desktop browsers
             webkitdirectory=""
             hidden
             onChange={(e) => importFolder([...(e.target.files ?? [])])}
