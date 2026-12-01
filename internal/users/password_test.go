@@ -26,6 +26,7 @@ func newService(t *testing.T) *Service {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { db.Close() }) // Windows can't remove the open file
 	return &Service{DB: db, Key: make([]byte, 32)}
 }
 

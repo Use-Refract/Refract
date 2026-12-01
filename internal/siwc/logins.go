@@ -184,7 +184,7 @@ func failure(ctx context.Context, err error) LoginState {
 		st.Kind = FailTimeout
 	case errors.Is(err, context.Canceled), errors.Is(err, ErrDenied):
 		st.Kind = FailCancelled
-	case errors.Is(err, syscall.EADDRINUSE):
+	case addrInUse(err):
 		st.Kind = FailPortBusy
 	case errors.Is(err, ErrOtherAccount):
 		st.Kind = FailOtherAccount

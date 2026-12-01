@@ -138,7 +138,7 @@ func TestLegacyRemoteKeepsWorking(t *testing.T) {
 	ctx := ownerCtx
 	s, id, bare := remoteProject(t)
 	// As saved before tokens recorded their origin.
-	sealRemote(t, s, id, `{"url":"file://`+bare+`","branch":"main","auto_push":false,"github":false,"token":"legacy.tok"}`)
+	sealRemote(t, s, id, `{"url":"`+fileURL(bare)+`","branch":"main","auto_push":false,"github":false,"token":"legacy.tok"}`)
 	r, err := s.Remote(ctx, id)
 	if err != nil || r.Token != "legacy.tok" || r.TokenOrigin != "file://" {
 		t.Fatalf("legacy = %+v, %v", r, err)
