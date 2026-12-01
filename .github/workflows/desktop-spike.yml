@@ -52,14 +52,14 @@ jobs:
           mkdir -p ../../out
           # 1. Tauri's default per-user installer (install dir as the bundler chooses it)
           cargo tauri build --bundles nsis
-          cp target/release/bundle/nsis/*_x64-setup.exe ../../out/Refract_0.0.1_default-dir_x64-setup.exe
+          cp target/release/bundle/nsis/Refract_0.0.1_x64-setup.exe ../../out/Refract_0.0.1_default-dir_x64-setup.exe
           cp target/release/refract-desktop-spike.exe ../../out/
           # 2. Same, with the NSIS template patched to install under %LocalAppData%\Programs
           cargo tauri build --bundles nsis --config '{"bundle":{"windows":{"nsis":{"template":"nsis/installer.nsi"}}}}'
-          cp target/release/bundle/nsis/*_x64-setup.exe ../../out/Refract_0.0.1_patched_x64-setup.exe
+          cp target/release/bundle/nsis/Refract_0.0.1_x64-setup.exe ../../out/Refract_0.0.1_patched_x64-setup.exe
           # 3. The newer version, for the updater
           cargo tauri build --bundles nsis --config '{"version":"0.0.2","bundle":{"windows":{"nsis":{"template":"nsis/installer.nsi"}}}}'
-          cp target/release/bundle/nsis/*_x64-setup.exe ../../out/Refract_0.0.2_patched_x64-setup.exe
+          cp target/release/bundle/nsis/Refract_0.0.2_x64-setup.exe ../../out/Refract_0.0.2_patched_x64-setup.exe
           cp ../../runtime-files.txt ../../out/
           ls -la ../../out
       - uses: actions/upload-artifact@v7
