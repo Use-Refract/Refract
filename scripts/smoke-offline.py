@@ -75,7 +75,8 @@ def main():
     if PHASE == "tools-log":
         return tools_log(sys.argv[3])
     if PHASE == "first-pdf":
-        p = call("POST", "/api/projects", {"name": "smoke first pdf"})
+        # Without a template a project starts empty, with no main file to compile.
+        p = call("POST", "/api/projects", {"name": "smoke first pdf", "template": "article", "language": "en"})
         res = call("POST", f"/api/projects/{p['id']}/compile")
         if not res["ok"] or not res.get("pdf") or res.get("timed_out"):
             fail(f"first PDF: ok={res['ok']} pdf={res.get('pdf')} problems={res['problems']}")
@@ -129,7 +130,7 @@ def main():
     t0 = time.time()
     res = call("POST", f"/api/projects/{p['id']}/compile")
     took = time.time() - t0
-    kinds = [x["kind"] for x in res["problems"]]
+    kinds = [x["kind"] for x in res.get("problems") or []]  # none when the network let the package download
     if not res["downloads"]["offline"] or "download" not in kinds or res["ok"]:
         fail(f"missing package: want an offline download problem, got ok={res['ok']} downloads={res['downloads']} kinds={kinds}")
     elif took > 60:
