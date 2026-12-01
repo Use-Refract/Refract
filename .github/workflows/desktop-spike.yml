@@ -1,0 +1,64 @@
+# Throwaway workflow for the Tauri 2 spike (X3, #155). Builds the Windows installers; never merged.
+name: desktop-spike
+on:
+  push:
+    branches: [task/x3-tauri-2-spike-for-the-windows-and-lin]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TOOLS_RUN: '46634224670' # tools.yml run of PR #164 with tools-windows-amd64
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with: { go-version-file: go.mod }
+      - uses: actions/setup-node@v6
+        with: { node-version: '24' }
+      - name: Build the web app and refract.exe
+        shell: bash
+        run: |
+          (cd web && npm ci && npm run build)
+          mkdir -p desktop/runtime
+          CGO_ENABLED=0 go build -o desktop/runtime/refract.exe ./cmd/refract
+      - name: Runtime layout (the #163 zip: refract.exe with the tools beside it)
+        shell: bash
+        run: |
+          gh run download "$TOOLS_RUN" -R "$GITHUB_REPOSITORY" -n tools-windows-amd64 -D tools-dl
+          unzip -q tools-dl/*.zip -d desktop/runtime
+          find desktop/runtime -type f | wc -l | tee runtime-files.txt
+          ls desktop/runtime
+      - uses: actions/cache@v5
+        id: cli
+        with:
+          path: ~/.cargo/bin/cargo-tauri.exe
+          key: cargo-tauri-2.13.0-windows
+      - name: Install tauri-cli
+        if: steps.cli.outputs.cache-hit != 'true'
+        run: cargo install tauri-cli --locked --version 2.13.0
+      - name: Build the app and the installers
+        working-directory: desktop/src-tauri
+        shell: bash
+        run: |
+          mkdir -p ../../out
+          # 1. Tauri's default per-user installer (install dir as the bundler chooses it)
+          cargo tauri build --bundles nsis
+          cp target/release/bundle/nsis/*_x64-setup.exe ../../out/Refract_0.0.1_default-dir_x64-setup.exe
+          cp target/release/refract-desktop-spike.exe ../../out/
+          # 2. Same, with the NSIS template patched to install under %LocalAppData%\Programs
+          cargo tauri build --bundles nsis --config '{"bundle":{"windows":{"nsis":{"template":"nsis/installer.nsi"}}}}'
+          cp target/release/bundle/nsis/*_x64-setup.exe ../../out/Refract_0.0.1_patched_x64-setup.exe
+          # 3. The newer version, for the updater
+          cargo tauri build --bundles nsis --config '{"version":"0.0.2","bundle":{"windows":{"nsis":{"template":"nsis/installer.nsi"}}}}'
+          cp target/release/bundle/nsis/*_x64-setup.exe ../../out/Refract_0.0.2_patched_x64-setup.exe
+          cp ../../runtime-files.txt ../../out/
+          ls -la ../../out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-spike-windows-x64
+          path: out/*
+          retention-days: 7

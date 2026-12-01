@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="50" height="50">
+<style>@import url(__CANARY__/decl/svg-css-import);</style>
+<image href="__CANARY__/decl/svg-image" width="10" height="10"/>
+<image xlink:href="__CANARY__/decl/svg-xlink-image" width="10" height="10"/>
+<foreignObject width="10" height="10"><img xmlns="http://www.w3.org/1999/xhtml" src="__CANARY__/decl/svg-foreign-img"/></foreignObject>
+</svg>

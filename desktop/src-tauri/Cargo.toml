@@ -1,0 +1,32 @@
+[package]
+name = "refract-desktop-spike"
+version = "0.0.1"
+edition = "2021"
+description = "Tauri 2 spike for the Windows and Linux Refract app (throwaway)"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "=2.8.0", features = [] }
+
+[dependencies]
+tauri = { version = "=2.13.0", features = [] }
+tauri-plugin-updater = "=2.14.1"
+tauri-plugin-dialog = "=2.9.0"
+tauri-plugin-opener = "=2.7.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+getrandom = "0.3"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = { version = "=3.0.0", features = ["v2_24"] }
+cairo-rs = { version = "0.22", features = ["png"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "=0.62.2", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_Security"] }
+webview2-com = "=0.39.1"
+
+[profile.release]
+opt-level = "s"
