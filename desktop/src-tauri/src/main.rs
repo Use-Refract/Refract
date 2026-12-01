@@ -200,6 +200,8 @@ fn quit(app: AppHandle, st: Arc<AppState>) {
             let _ = h.count();
         }
         app.exit(0);
+        std::thread::sleep(Duration::from_secs(8));
+        std::process::exit(0); // fallback: should not be reached
     });
 }
 
@@ -236,7 +238,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![host_flush_result, selftest_secret])
         .on_window_event(move |w, ev| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = ev {
-                if w.label() == "main" {
+                // While the app is already quitting (app.exit() closes the windows) the close must go through.
+                if w.label() == "main" && !st3.quitting.load(Ordering::SeqCst) {
                     api.prevent_close();
                     quit(w.app_handle().clone(), st3.clone());
                 }
@@ -274,8 +277,13 @@ fn boot(app: &AppHandle, st: &Arc<AppState>) -> Result<(), String> {
     let pre = supervisor::running(&["refract", "tectonic", "git"]);
     let srv = supervisor::start(&runtime, data.as_deref(), &st.token, &log)?;
     st.res.put("ready_line", json!(srv.ready_line));
-    let origin = Url::parse(&srv.url).map_err(|e| e.to_string())?;
+    let mut origin = Url::parse(&srv.url).map_err(|e| e.to_string())?;
     let port = origin.port().ok_or("no port")?;
+    // Optional: load the app under a per-launch host name (*.localhost, which refract's host policy accepts), so
+    // the cookie is scoped to that host and never goes to ws://127.0.0.1:<other port>.
+    if let Ok(h) = std::env::var("REFRACT_SPIKE_HOST") {
+        origin.set_host(Some(&h)).map_err(|e| e.to_string())?;
+    }
     st.origin.set(origin.clone()).ok();
     st.res.put("server_pid", json!(srv.pid));
     *st.server.lock().unwrap() = Some(srv);
