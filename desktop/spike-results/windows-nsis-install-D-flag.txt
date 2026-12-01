@@ -1,0 +1,2 @@
+with /D=: "C:\Users\test\AppData\Local\Programs\Refract" exists=True dataFolder=True
+after uninstall: False False

@@ -1,0 +1,12 @@
+[patched] data folder before: 3 files
+[patched] installer exit=0 in 12s
+[patched] uninstall key: InstallLocation="C:\Users\test\AppData\Local\Programs\Refract" UninstallString="C:\Users\test\AppData\Local\Programs\Refract\uninstall.exe"
+[patched] install dir: C:\Users\test\AppData\Local\Programs\Refract  (data folder is C:\Users\test\AppData\Local\Refract)
+[patched] files in install dir: 930
+[patched] top level: runtime, refract-desktop-spike.exe, uninstall.exe
+[patched] runtime files: 928
+[patched] data folder after install: 3 files; identical to before for the 4 stand-ins: True
+[patched] start menu: Refract.lnk
+[patched] uninstall exit=0; install dir exists: False
+[patched] data folder after uninstall: 3 files; byte-identical to before: True
+[patched] registry key after uninstall: False

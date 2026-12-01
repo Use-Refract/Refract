@@ -1,0 +1,253 @@
+{
+  "app_version": "0.0.1",
+  "canary_requests": [
+    {
+      "carriesRefractEmbed": false,
+      "cookieHeader": false,
+      "origin": "http://127.0.0.1:62295",
+      "phase": "js-vectors",
+      "referer": null,
+      "request": "GET /js/ws HTTP/1.1",
+      "secFetchDest": null,
+      "secFetchSite": null,
+      "t": 1796136469011,
+      "upgrade": "websocket"
+    }
+  ],
+  "canary_summary": {
+    "requests": 1,
+    "withRefractEmbed": 0
+  },
+  "cookie_jar_after_load": [
+    {
+      "domain": "r2.localhost",
+      "expires": "Some(Session)",
+      "httpOnly": true,
+      "name": "refract_embed",
+      "sameSite": "Some(Strict)"
+    }
+  ],
+  "cookie_jar_after_set": {
+    "cookies": [
+      {
+        "domain": "r2.localhost",
+        "expires": "Some(Session)",
+        "httpOnly": true,
+        "name": "refract_embed",
+        "path": "/",
+        "sameSite": "Some(Strict)",
+        "secure": false,
+        "valueLen": 64
+      }
+    ],
+    "ms": 0
+  },
+  "cookie_jar_before_set_all_hosts": [],
+  "cookie_jar_would_send_to_canary": [],
+  "download_finished": [
+    {
+      "path": "C:\\x3\\hoston\\out\\downloads\\Thesis_ Draft_2_fdp.zip",
+      "success": true
+    },
+    {
+      "path": null,
+      "success": false
+    }
+  ],
+  "download_requested": [
+    {
+      "cleaned": "Thesis_ Draft_2_fdp.zip",
+      "suggested": "C:\\Users\\test\\Downloads\\Thesis_ Draft_2_fdp.zip",
+      "url": "blob:http://r2.localhost:62292/3832e4a3-694c-4b71-8056-c0f3a1324b9c"
+    },
+    {
+      "cleaned": "main.tex",
+      "suggested": "C:\\Users\\test\\Downloads\\main.tex",
+      "url": "http://r2.localhost:62292/api/projects/a9b37a00e3bd43d6/file?path=main.tex"
+    }
+  ],
+  "downloads_step": "blob done",
+  "engine": "158.0.4370.45",
+  "flush_round_trips": [
+    {
+      "ms": 5,
+      "ok": true
+    },
+    {
+      "ms": 2,
+      "ok": true
+    },
+    {
+      "ms": 1,
+      "ok": true
+    },
+    {
+      "ms": 2,
+      "ok": true
+    },
+    {
+      "ms": 1,
+      "ok": true
+    }
+  ],
+  "js_probe_page_report": {
+    "anchor_blank": "clicked",
+    "beacon": "true",
+    "css_url": "added",
+    "eventsource": "error",
+    "fetch": "type opaque",
+    "fetch_cors": "rejected TypeError: Failed to fetch",
+    "fetch_keepalive": "ok",
+    "form_post": "submitted",
+    "iframe": "added",
+    "img": "error",
+    "origin": "http://127.0.0.1:62295",
+    "prefetch": "added",
+    "script": "error",
+    "websocket": "error",
+    "window_open": "null",
+    "worker_blob": "fetched",
+    "worker_direct": "threw SecurityError: Failed to construct 'Worker': Script at 'http://127.0.0.1:62294/js/worker-direct' cannot be accessed from origin 'http://127.0.0.1:62295'.",
+    "xhr": "status 0"
+  },
+  "lock_on": true,
+  "navigation_blocked": [
+    "http://127.0.0.1:62294/decl/meta-refresh",
+    "http://127.0.0.1:62294/js/navigation"
+  ],
+  "new_window_requested": [
+    "http://127.0.0.1:62294/app/window-open",
+    "http://127.0.0.1:62294/js/window-open"
+  ],
+  "page:app_window_open": [
+    {
+      "opened": "null"
+    }
+  ],
+  "page:cookie": [
+    {
+      "apiBody": "[{\"id\":\"a9b37a00e3bd43d6\",\"name\":\"spike\",\"main_file\":\"main.t",
+      "apiStatus": 200,
+      "bodyLen": 99,
+      "docCookie": "",
+      "href": "http://r2.localhost:62292/",
+      "navStatus": 200,
+      "readable": false,
+      "rootChildren": 2
+    }
+  ],
+  "page:ipc_frame:file": [
+    {
+      "info": {
+        "href": "chrome-error://chromewebdata/",
+        "internals": true,
+        "origin": "null",
+        "top": false
+      },
+      "ipc": {
+        "host_flush_result": "ERR:Origin header is not a valid URL",
+        "plugin:app|version": "ERR:Origin header is not a valid URL",
+        "plugin:dialog|open": "ERR:Origin header is not a valid URL",
+        "plugin:event|listen": "ERR:Origin header is not a valid URL",
+        "plugin:opener|open_url": "ERR:Origin header is not a valid URL",
+        "plugin:path|resolve_directory": "ERR:Origin header is not a valid URL",
+        "plugin:updater|check": "ERR:Origin header is not a valid URL",
+        "plugin:webview|webview_close": "ERR:Origin header is not a valid URL",
+        "plugin:window|close": "ERR:Origin header is not a valid URL",
+        "selftest_secret": "ERR:Origin header is not a valid URL"
+      }
+    }
+  ],
+  "page:ipc_top": [
+    {
+      "info": {
+        "href": "http://r2.localhost:62292/",
+        "internals": true,
+        "origin": "http://r2.localhost:62292",
+        "top": true
+      },
+      "ipc": {
+        "host_flush_result": "OK:null",
+        "plugin:app|version": "ERR:Command plugin:app|version not allowed by ACL",
+        "plugin:dialog|open": "ERR:Command plugin:dialog|open not allowed by ACL",
+        "plugin:event|listen": "ERR:Command plugin:event|listen not allowed by ACL",
+        "plugin:opener|open_url": "ERR:Command plugin:opener|open_url not allowed by ACL",
+        "plugin:path|resolve_directory": "ERR:Command plugin:path|resolve_directory not allowed by ACL",
+        "plugin:updater|check": "ERR:Command plugin:updater|check not allowed by ACL",
+        "plugin:webview|webview_close": "ERR:Command plugin:webview|webview_close not allowed by ACL",
+        "plugin:window|close": "ERR:Command plugin:window|close not allowed by ACL",
+        "selftest_secret": "ERR:Command selftest_secret not allowed by ACL"
+      }
+    }
+  ],
+  "page:workspace": [
+    {
+      "canvases": 0,
+      "codemirror": {
+        "editor": true,
+        "lines": 38
+      },
+      "compileToCanvasMs": 59784,
+      "errors": [],
+      "paintedSamples": 0,
+      "pdfCanvas": false,
+      "textLayer": 0,
+      "title": "spike · Refract"
+    }
+  ],
+  "page:workspace_diag": [
+    {
+      "hasFocus": true,
+      "resources": [
+        "/api/projects/a9b37a00e3bd43d6/pdf"
+      ],
+      "visibility": "visible",
+      "workers": {
+        "blob": "message"
+      }
+    }
+  ],
+  "ports": {
+    "app": 62292,
+    "canary": 62294,
+    "probePage": 62295
+  },
+  "process_kill": {
+    "killSeconds": 0.0105795,
+    "leftoverAfterKill": [],
+    "processesDuringHungCompile": [
+      "refract:6276",
+      "refract:8436",
+      "tectonic:2284"
+    ],
+    "startupSeconds": 0.787480291
+  },
+  "project_files": [
+    {
+      "file": "probe.html",
+      "status": 204
+    },
+    {
+      "file": "probe.svg",
+      "status": 204
+    },
+    {
+      "file": "ipc.html",
+      "status": 204
+    }
+  ],
+  "quit": {
+    "flush": {
+      "ms": 4,
+      "ok": true
+    },
+    "stdinClose": {
+      "exitedGracefully": true,
+      "seconds": 0.051463292
+    }
+  },
+  "ready_line": "{\"state\":\"ready\",\"url\":\"http://127.0.0.1:62292\",\"pid\":6276,\"version\":\"dev\",\"dataDir\":\"C:\\\\x3\\\\hoston\\\\data\",\"lockFile\":\"C:\\\\x3\\\\hoston\\\\data\\\\local.lock\"}",
+  "runtime": "\\\\?\\C:\\Users\\test\\AppData\\Local\\Programs\\Refract\\runtime",
+  "secret_command_hits": 0,
+  "server_pid": 6276
+}

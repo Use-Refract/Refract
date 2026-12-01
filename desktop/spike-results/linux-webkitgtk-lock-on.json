@@ -1,0 +1,266 @@
+{
+  "app_version": "0.0.2",
+  "canary_requests": [],
+  "canary_summary": {
+    "requests": 0,
+    "withRefractEmbed": 0
+  },
+  "cookie_jar_after_load": [
+    {
+      "domain": "127.0.0.1",
+      "expires": "Some(Session)",
+      "httpOnly": true,
+      "name": "refract_embed",
+      "sameSite": "Some(Strict)"
+    }
+  ],
+  "cookie_jar_after_set": {
+    "cookies": [
+      {
+        "domain": "127.0.0.1",
+        "expires": "Some(Session)",
+        "httpOnly": true,
+        "name": "refract_embed",
+        "path": "/",
+        "sameSite": "Some(Strict)",
+        "secure": false,
+        "valueLen": 64
+      }
+    ],
+    "ms": 2
+  },
+  "cookie_jar_before_set_all_hosts": [],
+  "cookie_jar_would_send_to_canary": [
+    "refract_embed"
+  ],
+  "download_finished": [
+    {
+      "path": "/home/test/x3-j2/out/downloads/2_fdp.zip",
+      "success": true
+    },
+    {
+      "path": null,
+      "success": false
+    }
+  ],
+  "download_requested": [
+    {
+      "cleaned": "2_fdp.zip",
+      "suggested": "/home/test/Downloads/2_fdp.zip",
+      "url": "blob:http://127.0.0.1:38201/3732dffb-b369-469f-994a-c47aa5e4d488"
+    },
+    {
+      "cleaned": "main.tex",
+      "suggested": "/home/test/Downloads/main.tex",
+      "url": "http://127.0.0.1:38201/api/projects/4ab98a2540ad4ced/file?path=main.tex"
+    }
+  ],
+  "downloads_step": "blob done",
+  "engine": "2.52.6",
+  "flush_round_trips": [
+    {
+      "ms": 2,
+      "ok": true
+    },
+    {
+      "ms": 0,
+      "ok": true
+    },
+    {
+      "ms": 0,
+      "ok": true
+    },
+    {
+      "ms": 0,
+      "ok": true
+    },
+    {
+      "ms": 0,
+      "ok": true
+    }
+  ],
+  "js_probe_page_report": {
+    "anchor_blank": "clicked",
+    "beacon": "false",
+    "css_url": "added",
+    "eventsource": "error",
+    "fetch": "rejected TypeError: Load failed",
+    "fetch_cors": "rejected TypeError: Load failed",
+    "fetch_keepalive": "rejected TypeError: Load failed",
+    "form_post": "submitted",
+    "iframe": "added",
+    "img": "error",
+    "origin": "http://127.0.0.1:44107",
+    "prefetch": "added",
+    "script": "error",
+    "websocket": "error",
+    "window_open": "null",
+    "worker_blob": "rejected TypeError: Load failed",
+    "worker_direct": "error",
+    "xhr": "status 0"
+  },
+  "lock_on": true,
+  "navigation_blocked": [
+    "http://127.0.0.1:33627/decl/iframe",
+    "http://127.0.0.1:33627/decl/meta-refresh",
+    "http://127.0.0.1:33627/js/iframe",
+    "http://127.0.0.1:33627/js/form",
+    "http://127.0.0.1:33627/js/navigation"
+  ],
+  "page:app_window_open": [
+    {
+      "opened": "null"
+    }
+  ],
+  "page:cookie": [
+    {
+      "apiBody": "[{\"id\":\"4ab98a2540ad4ced\",\"name\":\"spike\",\"main_file\":\"main.t",
+      "apiStatus": 200,
+      "bodyLen": 103,
+      "docCookie": "",
+      "href": "http://127.0.0.1:38201/",
+      "readable": false,
+      "rootChildren": 2
+    }
+  ],
+  "page:ipc_frame:file": [
+    {
+      "info": {
+        "href": "http://127.0.0.1:38201/api/projects/4ab98a2540ad4ced/file?path=ipc.html",
+        "internals": false,
+        "origin": "http://127.0.0.1:38201",
+        "top": false
+      },
+      "ipc": {
+        "host_flush_result": "NO_INTERNALS",
+        "plugin:app|version": "NO_INTERNALS",
+        "plugin:dialog|open": "NO_INTERNALS",
+        "plugin:event|listen": "NO_INTERNALS",
+        "plugin:opener|open_url": "NO_INTERNALS",
+        "plugin:path|resolve_directory": "NO_INTERNALS",
+        "plugin:updater|check": "NO_INTERNALS",
+        "plugin:webview|webview_close": "NO_INTERNALS",
+        "plugin:window|close": "NO_INTERNALS",
+        "selftest_secret": "NO_INTERNALS"
+      }
+    }
+  ],
+  "page:ipc_frame:srcdoc": [
+    {
+      "info": {
+        "href": "about:srcdoc",
+        "internals": false,
+        "origin": "null",
+        "top": false
+      },
+      "ipc": {
+        "host_flush_result": "NO_INTERNALS",
+        "plugin:app|version": "NO_INTERNALS",
+        "plugin:dialog|open": "NO_INTERNALS",
+        "plugin:event|listen": "NO_INTERNALS",
+        "plugin:opener|open_url": "NO_INTERNALS",
+        "plugin:path|resolve_directory": "NO_INTERNALS",
+        "plugin:updater|check": "NO_INTERNALS",
+        "plugin:webview|webview_close": "NO_INTERNALS",
+        "plugin:window|close": "NO_INTERNALS",
+        "selftest_secret": "NO_INTERNALS"
+      }
+    }
+  ],
+  "page:ipc_top": [
+    {
+      "info": {
+        "href": "http://127.0.0.1:38201/",
+        "internals": true,
+        "origin": "http://127.0.0.1:38201",
+        "top": true
+      },
+      "ipc": {
+        "host_flush_result": "OK:null",
+        "plugin:app|version": "ERR:Command plugin:app|version not allowed by ACL",
+        "plugin:dialog|open": "ERR:Command plugin:dialog|open not allowed by ACL",
+        "plugin:event|listen": "ERR:Command plugin:event|listen not allowed by ACL",
+        "plugin:opener|open_url": "ERR:Command plugin:opener|open_url not allowed by ACL",
+        "plugin:path|resolve_directory": "ERR:Command plugin:path|resolve_directory not allowed by ACL",
+        "plugin:updater|check": "ERR:Command plugin:updater|check not allowed by ACL",
+        "plugin:webview|webview_close": "ERR:Command plugin:webview|webview_close not allowed by ACL",
+        "plugin:window|close": "ERR:Command plugin:window|close not allowed by ACL",
+        "selftest_secret": "ERR:Command selftest_secret not allowed by ACL"
+      }
+    }
+  ],
+  "page:workspace": [
+    {
+      "canvases": 2,
+      "codemirror": {
+        "editor": true,
+        "lines": 48
+      },
+      "compileToCanvasMs": 20838,
+      "errors": [],
+      "paintedSamples": 1800,
+      "pdfCanvas": true,
+      "recompiledAfter20s": true,
+      "textLayer": 0,
+      "title": "spike · Refract"
+    }
+  ],
+  "page:workspace_diag": [
+    {
+      "hasFocus": true,
+      "resources": [
+        "/api/projects/4ab98a2540ad4ced/pdf",
+        "/api/projects/4ab98a2540ad4ced/pdf",
+        "/assets/pdf.worker.min-CIqJB0yW.mjs"
+      ],
+      "visibility": "visible",
+      "workers": {
+        "/assets/pdf.worker.min-CIqJB0yW.mjs": "message",
+        "blob": "message"
+      }
+    }
+  ],
+  "ports": {
+    "app": 38201,
+    "canary": 33627,
+    "probePage": 44107
+  },
+  "process_kill": {
+    "killSeconds": 0.004031865,
+    "leftoverAfterKill": [],
+    "processesDuringHungCompile": [
+      "refract:46986",
+      "refract:47537",
+      "tectonic:47556"
+    ],
+    "startupSeconds": 0.161340811
+  },
+  "project_files": [
+    {
+      "file": "probe.html",
+      "status": 204
+    },
+    {
+      "file": "probe.svg",
+      "status": 204
+    },
+    {
+      "file": "ipc.html",
+      "status": 204
+    }
+  ],
+  "quit": {
+    "flush": {
+      "ms": 11,
+      "ok": true
+    },
+    "stdinClose": {
+      "exitedGracefully": true,
+      "seconds": 0.052563027
+    }
+  },
+  "ready_line": "{\"state\":\"ready\",\"url\":\"http://127.0.0.1:38201\",\"pid\":46986,\"version\":\"dev\",\"dataDir\":\"/home/test/x3-j2/data\",\"lockFile\":\"/home/test/x3-j2/data/local.lock\"}",
+  "runtime": "/usr/lib/Refract/runtime",
+  "secret_command_hits": 0,
+  "server_pid": 46986
+}

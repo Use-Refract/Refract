@@ -1,0 +1,29 @@
+installed: 0.0.1 size 13923840
+=== bad
+exit=0 after 6s
+windows seen from refract/tectonic/git/console classes:
+powershell|ConsoleWindowClass|visible=False
+refract-desktop-spike|Tao Thread Event Target|visible=False
+app_version = "0.0.1"
+update_before_install = {"flush":false,"processesStillRunning":[],"serverStop":{"graceful":true,"seconds":0.052158167}}
+update_check = {"current":"0.0.1","version":"0.0.2"}
+update_final_server_stop = {"graceful":true,"seconds":6.417E-06}
+update_flow_finished_app_alive = true
+update_install_error = "The signature verification failed"
+DisplayVersion now: 0.0.1; exe size 13923840; processes: 
+=== good
+exit=0 after 3s
+windows seen from refract/tectonic/git/console classes:
+powershell|ConsoleWindowClass|visible=False
+refract-desktop-spike|Tao Thread Event Target|visible=False
+app_version = "0.0.1"
+update_before_install = {"flush":false,"processesStillRunning":[],"serverStop":{"graceful":true,"seconds":0.050362583}}
+update_check = {"current":"0.0.1","version":"0.0.2"}
+DisplayVersion now: 0.0.2; exe size 13923840; processes: Refract-0.0.2-installer:7188
+--- version check
+exit=0 after 0s
+windows seen from refract/tectonic/git/console classes:
+powershell|ConsoleWindowClass|visible=False
+{
+  "app_version": "0.0.2"
+}
