@@ -93,7 +93,7 @@ def main():
     if not exe.is_file() or not (tools / "tex-seed" / "cache").is_dir():
         fail(f"need {exe} and a tex-seed in {tools}")
     seed = json.loads((tools / "tex-seed" / "seed.json").read_text())
-    work = Path(tempfile.mkdtemp(prefix="refract-smoke-"))
+    work = Path(tempfile.mkdtemp(prefix="refract-smoke-")).resolve()  # long path: netsh rejects 8.3 names (RUNNER~1)
     server = None
     try:
         with socket.socket() as s:
