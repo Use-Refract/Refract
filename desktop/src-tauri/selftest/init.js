@@ -55,14 +55,16 @@
       if (btn) btn.click();
       const nonWhite = (c) => { try { const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 200) if (d[i] < 250 || d[i + 1] < 250 || d[i + 2] < 250) n++; return n; } catch (e) { return -1; } };
       const painted = () => [...document.querySelectorAll("canvas")].reduce((a, c) => a + Math.max(0, nonWhite(c)), 0);
-      const pdf = await until(() => document.querySelectorAll("canvas").length > 0 && painted() > 0, 60000);
+      let pdf = await until(() => document.querySelectorAll("canvas").length > 0 && painted() > 0, 20000);
+      let retried = false;
+      if (!pdf) { retried = true; const b2 = [...document.querySelectorAll("button")].find((b) => /^\s*Compile/.test(b.textContent)); if (b2) b2.click(); pdf = await until(() => document.querySelectorAll("canvas").length > 0 && painted() > 0, 70000); }
       const names = performance.getEntriesByType("resource").map((r) => r.name.replace(location.origin, "")).filter((n) => /pdf|worker|wasm|\.mjs/i.test(n));
       const wtest = (url, opts) => new Promise((r) => { try { const w = new Worker(url, opts); w.onerror = (e) => r("error " + (e.message || "")); w.onmessage = () => r("message"); setTimeout(() => r("silent"), 2500); } catch (e) { r("threw " + e); } });
       const wk = {};
       wk.blob = await wtest(URL.createObjectURL(new Blob(["postMessage(1)"], { type: "text/javascript" })));
       for (const n of names.filter((n) => /worker/i.test(n)).slice(0, 2)) { wk[n] = await wtest(n, { type: "module" }); }
       send("workspace_diag", { visibility: document.visibilityState, hasFocus: document.hasFocus(), resources: names.slice(0, 10), workers: wk });
-      send("workspace", { codemirror: cmInfo, pdfCanvas: pdf, paintedSamples: painted(), canvases: document.querySelectorAll("canvas").length, compileToCanvasMs: Math.round(performance.now() - t1), textLayer: document.querySelectorAll(".textLayer span, .react-pdf__Page__textContent span").length, title: document.title, errors: errs.slice(0, 15) });
+      send("workspace", { codemirror: cmInfo, pdfCanvas: pdf, recompiledAfter20s: retried, paintedSamples: painted(), canvases: document.querySelectorAll("canvas").length, compileToCanvasMs: Math.round(performance.now() - t1), textLayer: document.querySelectorAll(".textLayer span, .react-pdf__Page__textContent span").length, title: document.title, errors: errs.slice(0, 15) });
       return;
     }
     if (sessionStorage.getItem("st-done")) return;

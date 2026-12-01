@@ -266,8 +266,7 @@ fn boot(app: &AppHandle, st: &Arc<AppState>) -> Result<(), String> {
     let mode = std::env::var("REFRACT_SPIKE_MODE").unwrap_or_default();
     st.res.put("app_version", json!(app.package_info().version.to_string()));
     if mode == "version" {
-        app.exit(0);
-        return Ok(());
+        std::process::exit(0); // app.exit() with no window did not end the process on Windows
     }
     let runtime = env_path("REFRACT_SPIKE_RUNTIME").unwrap_or_else(|| app.path().resource_dir().unwrap().join("runtime"));
     st.res.put("runtime", json!(runtime.to_string_lossy()));
@@ -499,9 +498,11 @@ fn update_flow(app: &AppHandle, st: &Arc<AppState>) -> Result<(), String> {
         }
     }
     res.put("update_flow_finished_app_alive", json!(true));
-    std::thread::sleep(Duration::from_secs(1));
-    app.exit(0);
-    Ok(())
+    // The server stays up until here when no update was found or installing failed: stop it as the app would.
+    let stop = st.server.lock().unwrap().as_mut().map(|s| s.stop(Duration::from_secs(30)));
+    res.put("update_final_server_stop", json!(stop.map(|(g, s)| json!({"graceful": g, "seconds": s}))));
+    let _ = app;
+    std::process::exit(0)
 }
 
 fn kill_test(st: &Arc<AppState>, runtime: &PathBuf, pre: Vec<String>) {
