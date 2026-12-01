@@ -120,6 +120,7 @@ def main():
         # with an empty cache it has to fetch the bundle's index, which must fail on the network.
         probe = work / "probe"
         (probe / "cache").mkdir(parents=True)
+        (probe / ".out").mkdir()
         (probe / "main.tex").write_text("\\documentclass{article}\n\\begin{document}probe\\end{document}\n")
         out = subprocess.run(
             [str(install1 / "tectonic.exe"), "main.tex", "--outdir", ".out", "--synctex", "--keep-logs", "--untrusted",
