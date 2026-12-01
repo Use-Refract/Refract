@@ -24,6 +24,9 @@ spec.loader.exec_module(tools_archive)
 spec = importlib.util.spec_from_file_location("tex_seed", ROOT / "scripts/tex-seed.py")
 tex_seed = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tex_seed)
+spec = importlib.util.spec_from_file_location("package_windows", ROOT / "scripts/package-windows.py")
+package_windows = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(package_windows)
 generate = runpy.run_path(str(ROOT / "scripts/package-metadata.py"))["generate"]
 
 
@@ -422,6 +425,54 @@ class ToolsArchiveTests(unittest.TestCase):
         problems = tools_archive.check(self.pack(stage, "linux", "amd64"), "linux", "amd64")
         self.assertIn("synctex is not executable", problems)
 
+    def windows_zip(self, tag, arch, dest, skip=()):
+        """The release zip as release.yml makes it: the CLI zip, then package-windows.py."""
+        name = f"refract-{tag}-windows-{arch}"
+        out = Path(dest) / f"{name}.zip"
+        with zipfile.ZipFile(out, "w") as archive:
+            for rel in ("refract.exe", "README.md", "LICENSE"):
+                archive.writestr(f"{name}/{rel}", rel)
+        if arch == "amd64":
+            tools = self.pack(self.stage("windows", arch, skip), "windows", arch)
+            package_windows.package(out, tools, tag, arch)
+        return out
+
+    def test_windows_zip_holds_the_tools_beside_refract_exe(self):
+        out = self.windows_zip("v1.2.3", "amd64", self.root)
+        self.assertEqual(tools_archive.check_package(out, "v1.2.3", "amd64"), [])
+        name = "refract-v1.2.3-windows-amd64/"
+        with zipfile.ZipFile(out) as archive:
+            names = set(archive.namelist())
+            launcher = archive.read(name + "Refract.cmd").decode()
+        # The layout internal/tools resolves on Windows, and the path the WinGet manifests name.
+        for rel in ("refract.exe", "tectonic.exe", "synctex.exe", "rg.exe", "git/cmd/git.exe", "tex-seed/seed.json", "Refract.cmd"):
+            self.assertIn(name + rel, names)
+        self.assertTrue(all(n.startswith(name) for n in names))
+        self.assertIn('"%~dp0refract.exe" local %*', launcher)
+        self.assertTrue(launcher.startswith("@echo off\r\n"))
+
+    def test_windows_zip_without_a_required_tool_fails_the_check(self):
+        for skip in ("tectonic.exe", "git/cmd/git.exe", "tex-seed/seed.json", "licenses/git/SOURCE-OFFER.txt"):
+            out = self.windows_zip("v1.2.3", "amd64", self.root, skip=(skip,))
+            self.assertIn(f"missing {skip}", tools_archive.check_package(out, "v1.2.3", "amd64"), skip)
+        out = self.windows_zip("v1.2.3", "amd64", self.root)
+        with zipfile.ZipFile(out) as source, zipfile.ZipFile(self.root / "bad.zip", "w") as bad:
+            for info in source.infolist():
+                if not info.filename.endswith(("/Refract.cmd", "/refract.exe")):
+                    bad.writestr(info, source.read(info))
+        problems = tools_archive.check_package(self.root / "bad.zip", "v1.2.3", "amd64")
+        self.assertIn("missing Refract.cmd", problems)
+        self.assertIn("missing refract.exe", problems)
+
+    def test_windows_arm64_zip_is_the_cli_alone(self):
+        out = self.windows_zip("v1.2.3", "arm64", self.root)
+        self.assertEqual(tools_archive.check_package(out, "v1.2.3", "arm64"), [])
+        with zipfile.ZipFile(out, "a") as archive:
+            archive.writestr("refract-v1.2.3-windows-arm64/Refract.cmd", "@echo off")
+        self.assertTrue(tools_archive.check_package(out, "v1.2.3", "arm64"))
+        # It still validates as the WinGet manifests' nested path.
+        self.assertIn("refract-v1.2.3-windows-arm64/refract.exe", zipfile.ZipFile(out).namelist())
+
     def test_release_needs_every_archive_and_reports_the_gap(self):
         dist = self.root / "dist"
         dist.mkdir()
@@ -430,7 +481,13 @@ class ToolsArchiveTests(unittest.TestCase):
             archive = self.pack(self.stage(os_name, arch), os_name, arch)
             ext = "zip" if os_name == "windows" else "tar.gz"
             shutil.copy(archive, dist / f"refract-tools-v1.2.3-{os_name}-{arch}.{ext}")
+        # The release's Windows zips: the CLI with the tools (amd64), the CLI alone (arm64).
+        self.windows_zip("v1.2.3", "amd64", dist)
+        self.windows_zip("v1.2.3", "arm64", dist)
         self.assertEqual(tools_archive.check_release(dist, "v1.2.3"), [])
+        (dist / "refract-v1.2.3-windows-amd64.zip").unlink()
+        self.assertEqual(tools_archive.check_release(dist, "v1.2.3"), ["missing refract-v1.2.3-windows-amd64.zip"])
+        self.windows_zip("v1.2.3", "amd64", dist)
         (dist / "refract-tools-v1.2.3-linux-amd64.tar.gz").unlink()
         self.assertEqual(tools_archive.check_release(dist, "v1.2.3"), ["missing refract-tools-v1.2.3-linux-amd64.tar.gz"])
         self.assertIn("windows-arm64", tools_archive.gaps_text("v1.2.3"))
@@ -635,6 +692,18 @@ class ToolsArchiveTests(unittest.TestCase):
         for system in ("macos-15", "macos-15-intel", "ubuntu-24.04-arm", "windows-latest"):
             self.assertIn(system, tools)
         self.assertIn("smoke-tools.sh", tools)
+
+    def test_release_packages_windows_with_the_tools(self):
+        release = (ROOT / ".github/workflows/release.yml").read_text()
+        job = release[release.index("\n  windows-package:\n"):release.index("\n  cli-smoke:")]
+        for phrase in ("needs: [build, tools]", "name: tools-windows-amd64", "package-windows.py", "overwrite: true", "tools-archive.py package"):
+            self.assertIn(phrase, job)
+        self.assertRegex(release, r"cli-smoke:\n    needs: \[[^\]]*windows-package")
+        self.assertRegex(release, r"metadata:\n    needs: \[[^\]]*windows-package")
+        self.assertRegex(release, r"\n  release:\n    needs: \[[^\]]*windows-package")
+        tools = (ROOT / ".github/workflows/tools.yml").read_text()
+        self.assertNotIn("matrix.os != 'windows'", tools)
+        self.assertIn("smoke-offline-windows.py", tools)
 
     def test_readme_records_versions_and_git_obligations(self):
         readme = (ROOT / "packaging/README.md").read_text()

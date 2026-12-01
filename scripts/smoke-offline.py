@@ -1,12 +1,17 @@
 """Drives a running `refract local` (REFRACT_AUTH none, loopback) for scripts/smoke-offline.sh.
 
-Usage: smoke-offline.py <base-url> <phase>
+Usage: smoke-offline.py <base-url> <phase> [argument]
   compile   every template in en and es: compile, check the PDF and a SyncTeX round trip,
             nothing downloaded; then a document needing a package the seed lacks must
             fail fast with a download problem and keep its source
   ready     only wait for /healthz (exit 1 when it never answers)
+  first-pdf a new project with the default template compiles to a PDF (the network may be on)
+  tools-log <file>  (base-url "-") the startup log in <file> shows source=bundled for tectonic,
+            synctex, rg and git
+Also used by smoke-offline-windows.py and the Windows zip check in release.yml.
 """
 import json
+import re
 import sys
 import time
 import urllib.error
@@ -55,7 +60,30 @@ def sync_round_trip(pid, main):
     return False, "no source line maps to the PDF"
 
 
+def tools_log(path):
+    log = open(path, encoding="utf-8", errors="replace").read().splitlines()
+    for name in ("tectonic", "synctex", "rg", "git"):
+        # slog text (name=git ... source=bundled) or JSON ("name":"git", ..., "source":"bundled")
+        if not any("tool" in l and re.search(rf'\bname(=|":\s*)"?{name}\b', l) and re.search(r'\bsource(=|":\s*)"?bundled\b', l) for l in log):
+            fail(f"the startup log does not show {name} with source=bundled")
+        else:
+            print(f"smoke-offline: {name} is bundled")
+    return 1 if FAILS else 0
+
+
 def main():
+    if PHASE == "tools-log":
+        return tools_log(sys.argv[3])
+    if PHASE == "first-pdf":
+        p = call("POST", "/api/projects", {"name": "smoke first pdf"})
+        res = call("POST", f"/api/projects/{p['id']}/compile")
+        if not res["ok"] or not res.get("pdf") or res.get("timed_out"):
+            fail(f"first PDF: ok={res['ok']} pdf={res.get('pdf')} problems={res['problems']}")
+        elif call("GET", f"/api/projects/{p['id']}/pdf", raw=True, head=4) != b"%PDF":
+            fail("first PDF: the PDF endpoint did not return a PDF")
+        else:
+            print("smoke-offline: first PDF compiled")
+        return 1 if FAILS else 0
     if PHASE == "ready":
         for _ in range(300):
             try:
