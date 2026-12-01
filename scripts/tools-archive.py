@@ -2,7 +2,8 @@
 
   tools-archive.py manifest <stage-dir> <os> <arch> <tag>   writes <stage>/tools-manifest.json
   tools-archive.py check <archive> <os> <arch>              fails if a tool, licence or the manifest is missing
-  tools-archive.py package <zip> <tag> <arch>               checks a Windows release zip (refract.exe + the tools)
+  tools-archive.py package <file> <tag> <arch>              checks a release package with the tools: the Windows zip
+                                                            (refract.exe + the tools), or the Linux .tar.gz / .deb
   tools-archive.py release <dist-dir> <tag>                 checks every target's archive of a release
   tools-archive.py gaps <tag>                               lists the targets that have no archive
 
@@ -11,6 +12,7 @@ the executable (Windows). Versions and sources come from packaging/tools.lock on
 """
 
 import hashlib
+import io
 import json
 import sys
 import tarfile
@@ -179,9 +181,28 @@ def manifest(stage, os_name, arch, tag):
 PACKAGE_OWN = ("refract.exe", "Refract.cmd", "README.md", "LICENSE")
 
 
+def open_tar(path):
+    """The tar of a .tar.gz, or the payload (data.tar.*) of a .deb, which is an ar archive."""
+    path = Path(path)
+    if path.suffix != ".deb":
+        return tarfile.open(path)
+    data = path.read_bytes()
+    if data[:8] != b"!<arch>\n":
+        raise ValueError(f"{path.name} is not a .deb")
+    pos = 8
+    while pos + 60 <= len(data):
+        name = data[pos:pos + 16].decode().strip().rstrip("/")
+        size = int(data[pos + 48:pos + 58])
+        body = data[pos + 60:pos + 60 + size]
+        if name.startswith("data.tar"):
+            return tarfile.open(fileobj=io.BytesIO(body))
+        pos += 60 + size + size % 2
+    raise ValueError(f"{path.name} has no data.tar")
+
+
 def read_archive(path, prefix=""):
     """Returns {relative path: (sha256, executable)}, skipping directories and symlinks.
-    With a prefix (the folder of a release zip) only files under it are read, without it."""
+    With a prefix (the folder of a release package) only files under it are read, without it."""
     path = Path(path)
     found = {}
     if path.suffix == ".zip":
@@ -190,12 +211,14 @@ def read_archive(path, prefix=""):
                 if not info.is_dir() and info.filename.startswith(prefix):
                     found[info.filename[len(prefix):]] = (hashlib.sha256(archive.read(info)).hexdigest(), True)
     else:
-        with tarfile.open(path) as archive:
+        with open_tar(path) as archive:
             for member in archive:
                 if member.isfile():
                     name = member.name[2:] if member.name.startswith("./") else member.name
+                    if not name.startswith(prefix):
+                        continue
                     digest = hashlib.sha256(archive.extractfile(member).read()).hexdigest()
-                    found[name] = (digest, bool(member.mode & 0o111))
+                    found[name[len(prefix):]] = (digest, bool(member.mode & 0o111))
     return found
 
 
@@ -250,9 +273,43 @@ def check(archive, os_name, arch, prefix="", own=()):
     return problems
 
 
+def check_linux_package(archive, tag, arch):
+    """Problems of a Linux package: the tarball (refract-<tag>-linux-<arch>/bin/refract, libexec/refract/
+    = the tools archive) or the .deb (usr/bin/refract, usr/libexec/refract/). Both put the tools where
+    internal/tools looks: <exe dir>/../libexec/refract/, and everything must pass its trust check
+    (not writable by group or others; in the .deb owned by root)."""
+    deb = Path(archive).suffix == ".deb"
+    base = "usr/" if deb else f"refract-{tag}-linux-{arch}/"
+    problems = check(archive, "linux", arch, base + "libexec/refract/")
+    found = read_archive(archive, "")
+    for rel in ("bin/refract",) + (() if deb else ("README.md", "LICENSE")):
+        full = base + rel
+        if full not in found:
+            problems.append(f"missing {full}")
+        elif rel == "bin/refract" and not found[full][1]:
+            problems.append(f"{full} is not executable")
+    if deb:
+        for rel in ("usr/lib/systemd/user/refract.service", "usr/share/applications/refract.desktop",
+                    "usr/share/icons/hicolor/512x512/apps/refract.png"):
+            if rel not in found:
+                problems.append(f"missing {rel}")
+    with open_tar(archive) as tf:
+        for member in tf:
+            name = member.name[2:] if member.name.startswith("./") else member.name
+            if not deb and name and not name.startswith(base.rstrip("/")):
+                problems.append(f"{name} is not under {base}")
+            if member.mode & 0o022:
+                problems.append(f"{name} is writable by group or others")
+            if deb and (member.uid, member.gid) != (0, 0):
+                problems.append(f"{name} is not owned by root")
+    return problems
+
+
 def check_package(archive, tag, arch):
-    """Problems of a release zip. Windows amd64: refract.exe, Refract.cmd and the whole tools
+    """Problems of a release package. Linux: see check_linux_package. Windows zip: Windows amd64: refract.exe, Refract.cmd and the whole tools
     archive in the one folder. Windows arm64 has no tools archive, so its zip is the CLI alone."""
+    if str(archive).endswith((".deb", ".tar.gz")):
+        return check_linux_package(archive, tag, arch)
     name = f"refract-{tag}-windows-{arch}"
     prefix = name + "/"
     if (("windows", arch)) in GAPS:
@@ -301,7 +358,7 @@ def tarfile_or_zip_member(archive, name):
     if archive.suffix == ".zip":
         with zipfile.ZipFile(archive) as zf:
             return io.BytesIO(zf.read(name))
-    with tarfile.open(archive) as tf:
+    with open_tar(archive) as tf:
         for member in tf:
             if member.isfile() and (member.name[2:] if member.name.startswith("./") else member.name) == name:
                 return io.BytesIO(tf.extractfile(member).read())
@@ -318,6 +375,14 @@ def check_release(dist, tag):
             problems.append(f"missing {archive.name}")
             continue
         problems += [f"{archive.name}: {p}" for p in check(archive, os_name, arch)]
+    version = tag[1:].replace("-", "~")
+    for arch in ("amd64", "arm64"):
+        for name in (f"refract-{tag}-linux-{arch}.tar.gz", f"refract_{version}_{arch}.deb"):
+            package = Path(dist) / name
+            if not package.is_file():
+                problems.append(f"missing {name}")
+            else:
+                problems += [f"{name}: {p}" for p in check_package(package, tag, arch)]
     for arch in ("amd64", "arm64"):
         package = Path(dist) / f"refract-{tag}-windows-{arch}.zip"
         if not package.is_file():

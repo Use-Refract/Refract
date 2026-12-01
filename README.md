@@ -526,9 +526,11 @@ sudo apt install ./refract_0.1.2_amd64.deb
 refract login
 ```
 
+The package carries Tectonic, SyncTeX, ripgrep and the TeX seed (in `/usr/libexec/refract/`) and depends on `git`, which apt installs: nothing else is needed to compile. Open **Refract (browser)** from the applications menu, or run `refract local`, for a local instance in your browser with your projects in `~/.local/share/refract`. The package also installs a systemd user unit that is not enabled: `systemctl --user enable --now refract.service` keeps `refract local --no-browser` running in your session. Removing the package (`sudo apt remove refract`) keeps your data.
+
 Replace the version and architecture with those of your download. Install a newer `.deb` the same way to update; there is no Refract APT repository. On Linux, login opens a browser with `xdg-open` if available. Use `refract login --no-browser` to open the printed URL yourself on the same computer.
 
-**Windows and other Linux distributions:** download the `.zip` or `.tar.gz` for your system from [Releases](https://github.com/Use-Refract/Refract/releases), extract it and run `refract.exe login` (Windows) or `./refract login` (Linux) from the extracted directory. You can also place the executable in a directory on your `PATH`.
+**Windows and other Linux distributions:** download the `.zip` or `.tar.gz` for your system from [Releases](https://github.com/Use-Refract/Refract/releases), extract it and run `refract.exe login` (Windows) or `./bin/refract login` (Linux) from the extracted directory. The Linux tarball also holds the tools in `libexec/refract/` (keep it beside `bin/`; install `git` yourself): `./bin/refract local` starts a local instance. You can also place the executable in a directory on your `PATH`.
 
 The Windows x64 zip also carries Tectonic, SyncTeX, ripgrep, a private Git and the TeX seed beside `refract.exe`: extract it into a folder of your own and double-click `Refract.cmd` (it runs `refract local`: a local instance, no sign-in, projects in `%LocalAppData%\Refract`; close the window to stop it). Keep the files together, since Refract finds its tools in the folder of `refract.exe`; it needs no Git, LaTeX or package manager installed. The Windows arm64 zip is only the CLI (`refract login`), because Tectonic has no Windows arm64 build: `refract local` there needs Tectonic, SyncTeX, ripgrep and Git on your `PATH`.
 

@@ -27,6 +27,9 @@ spec.loader.exec_module(tex_seed)
 spec = importlib.util.spec_from_file_location("package_windows", ROOT / "scripts/package-windows.py")
 package_windows = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(package_windows)
+spec = importlib.util.spec_from_file_location("package_linux", ROOT / "scripts/package-linux.py")
+package_linux = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(package_linux)
 generate = runpy.run_path(str(ROOT / "scripts/package-metadata.py"))["generate"]
 
 
@@ -124,40 +127,6 @@ class PackagingTests(unittest.TestCase):
         self.archives_for("v1.2.3-rc1")
         generate("v1.2.3-rc1", self.archives, self.output)
         self.assertIn("/releases/download/v1.2.3-rc1/", (self.output / "homebrew/refract.rb").read_text())
-
-    @unittest.skipUnless(shutil.which("dpkg-deb"), "Debian package verification needs dpkg-deb")
-    def test_deb_installs_only_cli_and_docs_as_root(self):
-        binary = self.root / "refract"
-        binary.write_bytes(b"test executable\n")
-        for arch in ("amd64", "arm64"):
-            subprocess.run(["sh", str(ROOT / "scripts/package-deb.sh"), "v1.2.3-rc1", arch,
-                            str(binary), str(self.archives)], cwd=ROOT, check=True, capture_output=True)
-            package = self.archives / f"refract_1.2.3~rc1_{arch}.deb"
-            control = subprocess.check_output(["dpkg-deb", "--field", str(package)], text=True)
-            self.assertIn(f"Architecture: {arch}\n", control)
-            self.assertIn("Version: 1.2.3~rc1\n", control)
-            self.assertNotIn("Depends:", control)
-            contents = subprocess.check_output(["dpkg-deb", "--fsys-tarfile", str(package)])
-            with tarfile.open(fileobj=io.BytesIO(contents)) as archive:
-                self.assert_archive_members(archive, {
-                    ".": tarfile.DIRTYPE,
-                    "./usr": tarfile.DIRTYPE,
-                    "./usr/bin": tarfile.DIRTYPE,
-                    "./usr/bin/refract": tarfile.REGTYPE,
-                    "./usr/share": tarfile.DIRTYPE,
-                    "./usr/share/doc": tarfile.DIRTYPE,
-                    "./usr/share/doc/refract": tarfile.DIRTYPE,
-                    "./usr/share/doc/refract/copyright": tarfile.REGTYPE,
-                    "./usr/share/doc/refract/README.md": tarfile.REGTYPE,
-                })
-                self.assertEqual(archive.getmember("./usr/bin/refract").mode, 0o755)
-                self.assertEqual(archive.extractfile("./usr/bin/refract").read(), binary.read_bytes())
-            scripts = subprocess.check_output(["dpkg-deb", "--ctrl-tarfile", str(package)])
-            with tarfile.open(fileobj=io.BytesIO(scripts)) as archive:
-                self.assert_archive_members(archive, {
-                    ".": tarfile.DIRTYPE,
-                    "./control": tarfile.REGTYPE,
-                })
 
     def assert_archive_members(self, archive, expected):
         members = archive.getmembers()
@@ -279,6 +248,152 @@ class ToolsArchiveTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
+
+    @property
+    def debs(self):
+        path = self.root / "debs"
+        path.mkdir(exist_ok=True)
+        return path
+
+    def linux_tarball(self, tag, arch, dest, skip=()):
+        """The release tarball as release.yml makes it: the CLI tarball, then package-linux.py."""
+        name = f"refract-{tag}-linux-{arch}"
+        out = Path(dest) / f"{name}.tar.gz"
+        with tarfile.open(out, "w:gz") as archive:
+            for rel, mode in (("refract", 0o755), ("README.md", 0o644), ("LICENSE", 0o644)):
+                member = tarfile.TarInfo(f"{name}/{rel}")
+                member.mode = mode
+                member.size = len(rel)
+                archive.addfile(member, io.BytesIO(rel.encode()))
+        tools = self.pack(self.stage("linux", arch, skip), "linux", arch)
+        package_linux.package(out, tools, tag, arch)
+        return out, tools
+
+    def fake_deb(self, tag, arch, dest):
+        """A .deb as ar(1) lays it out (control.tar.xz, data.tar.xz), without needing dpkg-deb."""
+        stage = self.stage("linux", arch)
+        data = io.BytesIO()
+        with tarfile.open(fileobj=data, mode="w:xz") as archive:
+            extra = {"usr/bin/refract": 0o755, "usr/lib/systemd/user/refract.service": 0o644,
+                     "usr/share/applications/refract.desktop": 0o644,
+                     "usr/share/icons/hicolor/512x512/apps/refract.png": 0o644}
+            files = {rel: (mode, rel.encode()) for rel, mode in extra.items()}
+            for path in sorted(stage.rglob("*")):
+                if path.is_file():
+                    files["usr/libexec/refract/" + path.relative_to(stage).as_posix()] = (
+                        0o755 if path.stat().st_mode & 0o111 else 0o644, path.read_bytes())
+            for rel, (mode, body) in files.items():
+                member = tarfile.TarInfo("./" + rel)
+                member.mode, member.size = mode, len(body)
+                archive.addfile(member, io.BytesIO(body))
+        out = Path(dest) / f"refract_{tag[1:].replace('-', '~')}_{arch}.deb"
+        blob = b"!<arch>\n"
+        for name, body in (("debian-binary", b"2.0\n"), ("data.tar.xz", data.getvalue())):
+            blob += f"{name + '/':<16}{0:<12}{0:<6}{0:<6}{100644:<8}{len(body):<10}`\n".encode() + body + (b"\n" if len(body) % 2 else b"")
+        out.write_bytes(blob)
+        return out
+
+    def test_fake_deb_passes_and_a_missing_tool_fails_the_check(self):
+        out = self.fake_deb("v1.2.3", "amd64", self.root)
+        self.assertEqual(tools_archive.check_package(out, "v1.2.3", "amd64"), [])
+        (self.root / "bad").mkdir()
+        bad = self.fake_deb("v1.2.3", "amd64", self.root / "bad")
+        # Rebuild without synctex.
+        with tools_archive.open_tar(bad) as source:
+            kept = [(m, source.extractfile(m).read()) for m in source if not m.name.endswith("/synctex")]
+        data = io.BytesIO()
+        with tarfile.open(fileobj=data, mode="w:xz") as archive:
+            for member, body in kept:
+                archive.addfile(member, io.BytesIO(body))
+        blob = b"!<arch>\n" + f"{'data.tar.xz/':<16}{0:<12}{0:<6}{0:<6}{100644:<8}{len(data.getvalue()):<10}`\n".encode() + data.getvalue()
+        bad.write_bytes(blob)
+        self.assertIn("missing synctex", tools_archive.check_package(bad, "v1.2.3", "amd64"))
+
+    def test_linux_tarball_holds_the_tools_under_libexec(self):
+        out, _ = self.linux_tarball("v1.2.3", "amd64", self.root)
+        self.assertEqual(tools_archive.check_package(out, "v1.2.3", "amd64"), [])
+        name = "refract-v1.2.3-linux-amd64/"
+        with tarfile.open(out) as archive:
+            members = {m.name: m for m in archive}
+        # The layout internal/tools resolves: <exe dir>/../libexec/refract.
+        for rel in ("bin/refract", "libexec/refract/tectonic", "libexec/refract/synctex", "libexec/refract/rg",
+                    "libexec/refract/tex-seed/seed.json", "libexec/refract/tools-manifest.json", "README.md", "LICENSE"):
+            self.assertIn(name + rel, members)
+        self.assertNotIn(name + "refract", members)
+        self.assertTrue(all(n.startswith(name.rstrip("/")) for n in members))
+        self.assertEqual(members[name + "bin/refract"].mode, 0o755)
+        for member in members.values():
+            self.assertEqual((member.uid, member.gid), (0, 0), member.name)
+            self.assertFalse(member.mode & 0o022, member.name)
+
+    def test_linux_tarball_without_a_required_tool_fails_the_check(self):
+        for skip in ("tectonic", "rg", "tex-seed/seed.json", "licenses/ripgrep/COPYING"):
+            out, _ = self.linux_tarball("v1.2.3", "amd64", self.root, skip=(skip,))
+            self.assertIn(f"missing {skip}", tools_archive.check_package(out, "v1.2.3", "amd64"), skip)
+        out, _ = self.linux_tarball("v1.2.3", "amd64", self.root)
+        with tarfile.open(out) as source, tarfile.open(self.root / "bad.tar.gz", "w:gz") as bad:
+            for member in source:
+                if not member.name.endswith("/bin/refract"):
+                    bad.addfile(member, source.extractfile(member) if member.isfile() else None)
+        self.assertIn("missing refract-v1.2.3-linux-amd64/bin/refract", tools_archive.check_package(self.root / "bad.tar.gz", "v1.2.3", "amd64"))
+
+    @unittest.skipUnless(shutil.which("dpkg-deb"), "Debian package verification needs dpkg-deb")
+    def test_deb_installs_the_tools_and_launcher_as_root_and_enables_nothing(self):
+        binary = self.root / "refract"
+        binary.write_bytes(b"test executable\n")
+        for arch in ("amd64", "arm64"):
+            tools = self.pack(self.stage("linux", arch), "linux", arch)
+            subprocess.run(["sh", str(ROOT / "scripts/package-deb.sh"), "v1.2.3-rc1", arch,
+                            str(binary), str(self.debs), str(tools)], cwd=ROOT, check=True, capture_output=True)
+            package = self.debs / f"refract_1.2.3~rc1_{arch}.deb"
+            control = subprocess.check_output(["dpkg-deb", "--field", str(package)], text=True)
+            self.assertIn(f"Architecture: {arch}\n", control)
+            self.assertIn("Version: 1.2.3~rc1\n", control)
+            # The Linux tools archive has no Git: the package depends on the system one. The other
+            # tools are static (musl), so nothing else is needed.
+            self.assertIn("Depends: git\n", control)
+            self.assertNotIn("CLI for", control)
+            contents = subprocess.check_output(["dpkg-deb", "--fsys-tarfile", str(package)])
+            with tarfile.open(fileobj=io.BytesIO(contents)) as archive:
+                names = {m.name: m for m in archive}
+                self.assertEqual(archive.getmember("./usr/bin/refract").mode, 0o755)
+                self.assertEqual(archive.extractfile("./usr/bin/refract").read(), binary.read_bytes())
+                # Everything root-owned and not writable by group or others (Refract's trust check),
+                # and nothing setuid.
+                for member in names.values():
+                    self.assertEqual((member.uid, member.gid), (0, 0), member.name)
+                    self.assertFalse(member.mode & 0o6022, member.name)
+                for rel in ("tectonic", "synctex", "rg"):
+                    self.assertEqual(names[f"./usr/libexec/refract/{rel}"].mode, 0o755, rel)
+                self.assertEqual(names["./usr/libexec/refract"].mode, 0o755)
+                for rel in ("tex-seed/seed.json", "tools-manifest.json", "licenses/ripgrep/COPYING"):
+                    self.assertIn(f"./usr/libexec/refract/{rel}", names)
+                self.assertFalse([n for n in names if "/git/" in n], "the Linux package uses the system Git")
+                for rel in ("usr/share/applications/refract.desktop", "usr/share/icons/hicolor/512x512/apps/refract.png",
+                            "usr/share/icons/hicolor/192x192/apps/refract.png", "usr/lib/systemd/user/refract.service",
+                            "usr/share/doc/refract/copyright", "usr/share/doc/refract/README.md"):
+                    self.assertEqual(names["./" + rel].type, tarfile.REGTYPE, rel)
+                # Only these top-level places: no /etc, /var or system-wide units.
+                self.assertEqual({n.split("/")[2] for n in names if n.count("/") >= 2}, {"bin", "libexec", "lib", "share"})
+                desktop = archive.extractfile("./usr/share/applications/refract.desktop").read().decode()
+                unit = archive.extractfile("./usr/lib/systemd/user/refract.service").read().decode()
+                # Nothing enabled: no wants/ symlinks and no unit in a system folder.
+                self.assertFalse([n for n in names if ".wants" in n or "/systemd/system" in n])
+            self.assertIn("Name=Refract (browser)\n", desktop)
+            self.assertIn("Exec=refract local\n", desktop)
+            self.assertIn("Icon=refract\n", desktop)
+            self.assertIn("ExecStart=/usr/bin/refract local --no-browser\n", unit)
+            self.assertEqual(tools_archive.check_package(package, "v1.2.3-rc1", arch), [])
+            scripts = subprocess.check_output(["dpkg-deb", "--ctrl-tarfile", str(package)])
+            with tarfile.open(fileobj=io.BytesIO(scripts)) as archive:
+                # No maintainer scripts: nothing runs at install, upgrade or removal.
+                self.assertCountEqual([(m.name, m.type) for m in archive], [(".", tarfile.DIRTYPE), ("./control", tarfile.REGTYPE)])
+        # A package without a tool does not get built.
+        stage = self.stage("linux", "amd64", skip=("rg",))
+        result = subprocess.run(["sh", str(ROOT / "scripts/package-deb.sh"), "v1.2.3", "amd64", str(binary),
+                                 str(self.root / "out"), str(self.pack(stage, "linux", "amd64"))], cwd=ROOT, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+
 
     def stage(self, os_name, arch, skip=()):
         """A fake extracted archive with every required path, plus its manifest."""
@@ -484,7 +599,13 @@ class ToolsArchiveTests(unittest.TestCase):
         # The release's Windows zips: the CLI with the tools (amd64), the CLI alone (arm64).
         self.windows_zip("v1.2.3", "amd64", dist)
         self.windows_zip("v1.2.3", "arm64", dist)
+        for arch in ("amd64", "arm64"):
+            self.linux_tarball("v1.2.3", arch, dist)
+            self.fake_deb("v1.2.3", arch, dist)
         self.assertEqual(tools_archive.check_release(dist, "v1.2.3"), [])
+        (dist / "refract_1.2.3_arm64.deb").unlink()
+        self.assertEqual(tools_archive.check_release(dist, "v1.2.3"), ["missing refract_1.2.3_arm64.deb"])
+        self.fake_deb("v1.2.3", "arm64", dist)
         (dist / "refract-v1.2.3-windows-amd64.zip").unlink()
         self.assertEqual(tools_archive.check_release(dist, "v1.2.3"), ["missing refract-v1.2.3-windows-amd64.zip"])
         self.windows_zip("v1.2.3", "amd64", dist)
