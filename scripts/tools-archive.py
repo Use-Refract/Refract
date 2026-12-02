@@ -2,6 +2,7 @@
 
   tools-archive.py manifest <stage-dir> <os> <arch> <tag>   writes <stage>/tools-manifest.json
   tools-archive.py check <archive> <os> <arch>              fails if a tool, licence or the manifest is missing
+  tools-archive.py package <zip> <tag> <arch>               checks a Windows release zip (refract.exe + the tools)
   tools-archive.py release <dist-dir> <tag>                 checks every target's archive of a release
   tools-archive.py gaps <tag>                               lists the targets that have no archive
 
@@ -174,15 +175,20 @@ def manifest(stage, os_name, arch, tag):
     (stage / MANIFEST).write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
 
 
-def read_archive(path):
-    """Returns {relative path: (sha256, executable)}, skipping directories and symlinks."""
+# What a Windows release zip holds besides the tools archive's files (scripts/package-windows.py).
+PACKAGE_OWN = ("refract.exe", "Refract.cmd", "README.md", "LICENSE")
+
+
+def read_archive(path, prefix=""):
+    """Returns {relative path: (sha256, executable)}, skipping directories and symlinks.
+    With a prefix (the folder of a release zip) only files under it are read, without it."""
     path = Path(path)
     found = {}
     if path.suffix == ".zip":
         with zipfile.ZipFile(path) as archive:
             for info in archive.infolist():
-                if not info.is_dir():
-                    found[info.filename] = (hashlib.sha256(archive.read(info)).hexdigest(), True)
+                if not info.is_dir() and info.filename.startswith(prefix):
+                    found[info.filename[len(prefix):]] = (hashlib.sha256(archive.read(info)).hexdigest(), True)
     else:
         with tarfile.open(path) as archive:
             for member in archive:
@@ -193,19 +199,23 @@ def read_archive(path):
     return found
 
 
-def check(archive, os_name, arch):
-    """Returns the list of problems; empty when the archive is complete."""
+def check(archive, os_name, arch, prefix="", own=()):
+    """Returns the list of problems; empty when the archive is complete. A release zip passes its
+    folder as prefix and the files that are its own (not the tools archive's) as own."""
     if (os_name, arch) in GAPS:
         return [f"{os_name}-{arch} has no tools archive: {GAPS[(os_name, arch)]}"]
     problems = []
-    found = read_archive(archive)
+    found = read_archive(archive, prefix)
+    for rel in own:
+        if found.pop(rel, None) is None:
+            problems.append(f"missing {rel}")
     files, prefixes = required(os_name, arch)
     for rel in files:
         if rel not in found:
             problems.append(f"missing {rel}")
-    for prefix in prefixes:
-        if not any(name.startswith(prefix) for name in found):
-            problems.append(f"missing {prefix}")
+    for folder in prefixes:
+        if not any(name.startswith(folder) for name in found):
+            problems.append(f"missing {folder}")
     for rel in files[:3]:
         if rel in found and not found[rel][1]:
             problems.append(f"{rel} is not executable")
@@ -214,7 +224,7 @@ def check(archive, os_name, arch):
             if rel in found and not found[rel][1]:
                 problems.append(f"{rel} is not executable")
     if MANIFEST in found:
-        with tarfile_or_zip_member(archive, MANIFEST) as handle:
+        with tarfile_or_zip_member(archive, prefix + MANIFEST) as handle:
             data = json.load(handle)
         expected = components(os_name, arch)
         if (data.get("os"), data.get("arch")) != (os_name, arch):
@@ -236,16 +246,35 @@ def check(archive, os_name, arch):
                 problems.append(f"manifest checksum of {rel} does not match")
         for rel in sorted(set(listed) - set(found)):
             problems.append(f"manifest lists {rel}, which is not in the archive")
-    problems += check_seed_licenses(archive, found)
+    problems += check_seed_licenses(archive, found, prefix)
     return problems
 
 
-def check_seed_licenses(archive, found):
+def check_package(archive, tag, arch):
+    """Problems of a release zip. Windows amd64: refract.exe, Refract.cmd and the whole tools
+    archive in the one folder. Windows arm64 has no tools archive, so its zip is the CLI alone."""
+    name = f"refract-{tag}-windows-{arch}"
+    prefix = name + "/"
+    if (("windows", arch)) in GAPS:
+        with zipfile.ZipFile(archive) as zf:
+            names = set(zf.namelist())
+        problems = [f"missing {rel}" for rel in ("refract.exe", "README.md", "LICENSE") if prefix + rel not in names]
+        problems += [f"{n} is not under {prefix}" for n in sorted(names) if not n.startswith(prefix)]
+        if prefix + "Refract.cmd" in names:
+            problems.append("Refract.cmd belongs in a package with tools: it runs refract local, which needs them")
+        return problems
+    problems = check(archive, "windows", arch, prefix, PACKAGE_OWN)
+    with zipfile.ZipFile(archive) as zf:
+        problems += [f"{n} is not under {prefix}" for n in zf.namelist() if not n.startswith(prefix)]
+    return problems
+
+
+def check_seed_licenses(archive, found, prefix=""):
     """The licence files the seed needs (seed.json "licenses", which must equal the committed
     packaging/tex-seed/licenses.txt) are in the archive with those checksums."""
     if "tex-seed/seed.json" not in found:
         return []  # reported as missing above
-    with tarfile_or_zip_member(archive, "tex-seed/seed.json") as handle:
+    with tarfile_or_zip_member(archive, prefix + "tex-seed/seed.json") as handle:
         listed = json.load(handle).get("licenses")
     if not isinstance(listed, dict) or not listed:
         return ["tex-seed/seed.json lists no licence files"]
@@ -289,6 +318,12 @@ def check_release(dist, tag):
             problems.append(f"missing {archive.name}")
             continue
         problems += [f"{archive.name}: {p}" for p in check(archive, os_name, arch)]
+    for arch in ("amd64", "arm64"):
+        package = Path(dist) / f"refract-{tag}-windows-{arch}.zip"
+        if not package.is_file():
+            problems.append(f"missing {package.name}")
+            continue
+        problems += [f"{package.name}: {p}" for p in check_package(package, tag, arch)]
     return problems
 
 
@@ -310,6 +345,11 @@ def main(argv):
     if len(argv) == 6 and argv[1] == "manifest":
         manifest(argv[2], argv[3], argv[4], argv[5])
         return 0
+    if len(argv) == 5 and argv[1] == "package":
+        problems = check_package(argv[2], argv[3], argv[4])
+        for problem in problems:
+            print(f"error: {problem}", file=sys.stderr)
+        return 1 if problems else 0
     if len(argv) == 5 and argv[1] == "check":
         problems = check(argv[2], argv[3], argv[4])
         for problem in problems:

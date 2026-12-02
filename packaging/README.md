@@ -130,6 +130,25 @@ Linux and only smoke-tested on a Windows amd64 runner. Those runners have a Git 
 the smoke test strips `PATH` so the bundled runtime is what runs, which is close to but not
 identical to a clean machine.
 
+**Windows zip (#60).** `refract-<tag>-windows-amd64.zip` is the runtime in one folder,
+`refract-<tag>-windows-amd64/` (the nested path the WinGet manifests name):
+
+```
+refract.exe  Refract.cmd  README.md  LICENSE
+tectonic.exe  synctex.exe  rg.exe  git\  tex-seed\  licenses\  tools-manifest.json
+```
+
+It is the Windows tools archive extracted beside `refract.exe`, which is where `internal/tools` looks
+on Windows, plus `Refract.cmd`, which runs `refract local` (extra arguments go to it, for example
+`Refract.cmd --no-browser`). `scripts/package-windows.py` builds it (the `windows-package` job of
+`release.yml`, which replaces the build job's CLI-only zip) and `tools-archive.py package` checks it:
+`refract.exe`, `Refract.cmd`, README, LICENSE and every file the tools archive requires, with its
+manifest and checksums; the release stops when one is missing. The desktop app and installer of
+#83 and #157 ship this same folder as their runtime, so what the zip tests is what they run.
+`refract-<tag>-windows-arm64.zip` stays the CLI alone (`refract.exe`, README, LICENSE, no
+`Refract.cmd`) because there is no Windows arm64 tools archive (Gaps, above): `refract login` works,
+and `refract local` needs Tectonic, SyncTeX, ripgrep and Git installed and on the `PATH`.
+
 The macOS app (#66, `macos/`) unpacks one into `Refract.app/Contents/Resources/Server/libexec/refract/`
 with `refract` in `Server/bin/`: not `Contents/Helpers`, whose files codesign treats as nested code
 (see `macos/README.md`). The macOS tools target macOS 13 (`MACOSX_DEPLOYMENT_TARGET`, checked by the smoke test).
@@ -209,11 +228,15 @@ to `--only-cached` (a file missing from the seed fails instead of downloading), 
 but not the offline behaviour; the log states which blocking held.
 
 **Offline smoke test.** `scripts/smoke-offline.sh <refract> <extracted-dir> <os>` (the `smoke` job builds the binary
-and runs it on macOS and Linux) runs the whole of `refract local` with the network blocked, from a read-only
+and runs it on macOS and Linux; on Windows `scripts/smoke-offline-windows.py <refract.exe> <extracted-dir>` does the same
+with outbound Windows Firewall rules on `refract.exe`, `tectonic.exe`, `synctex.exe`, `rg.exe` and Git's executables, which
+needs an administrator, as hosted runners are, and leaves loopback working; it probes the block with Tectonic and Git, and
+checks the startup log shows `source=bundled` for the four tools) runs the whole of `refract local` with the network blocked, from a read-only
 install with a fresh home and data folder: every template in en and es compiles with no download and a SyncTeX
 round trip, a package outside the seed is reported as a needed download within a second, and after an update with
 another seed id the projects, `refract.db` and `secret.key` are byte-identical while downloaded files stay and the
-marker changes. Windows isn't covered (blocking its network needs an administrator).
+marker changes. `release.yml` also starts the extracted Windows zip (`refract local`), compiles a first PDF and
+checks the same log lines.
 
 **Licences.** The files are TeX Live packages under many free licences (mostly LPPL; also GPL, MIT,
 OFL, the GUST Font License, Knuth's licence, Apache-2.0 for the glyph lists, and the licence stated in
@@ -285,7 +308,7 @@ python3 scripts/package-metadata.py v0.1.2 dist /tmp/refract-packages
 ```
 
 `SHA256SUMS` covers all published files, including the packages and metadata.
-The release waits for CLI smoke tests on macOS ARM64, Linux AMD64 and Windows AMD64;
+The release waits for CLI smoke tests on macOS ARM64, Linux AMD64 and Windows AMD64 (there also the extracted zip runs `refract local`);
 the Linux test installs the actual `.deb`. The other architectures are cross-built.
 OAuth sign-in itself remains an interactive user step and is not exercised by CI.
 
