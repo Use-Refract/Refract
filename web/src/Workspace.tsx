@@ -5,6 +5,7 @@ import {
   ArrowDownToLine,
   ArrowUpFromLine,
   BookMarked,
+  SpellCheck,
   Check,
   Copy,
   Star,
@@ -84,7 +85,12 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import {
@@ -109,13 +115,14 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { ago } from '@/lib/time'
 import { WithContextMenu, type MenuEntry } from '@/components/Menu'
 import { useCommands } from '@/lib/commands'
-import { setPref, usePrefs } from '@/lib/prefs'
+import { getSpellLanguage, setPref, setSpellLanguage, usePrefs } from '@/lib/prefs'
+import { detectLanguage, resolveSpellLanguage, spellLanguages } from '@/lib/spelling'
 import { editorShortcuts, mod } from '@/lib/shortcuts'
 import { cn } from '@/lib/utils'
 import { daysLeft } from '@/lib/trash'
 import { buildOutline, currentHeading, emptyOutline, OutlineCache, type Outline as OutlineData } from '@/lib/outline'
 import Outline from './Outline'
-import { t, tn } from '@/lib/i18n'
+import { lang as uiLang, t, tn } from '@/lib/i18n'
 import { forQuickAction, INSTRUCTIONS_FILE, instructionsTemplate } from '@/lib/instructions'
 
 // Saved panel layouts; storage can be unavailable (private windows, blocked site data).
@@ -199,6 +206,10 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
   const [gitOpen, setGitOpen] = useState(false)
   const prefs = usePrefs()
   const countEnabled = prefs.wordCount
+  // Spelling language: the project's own choice, else what the main document declares (babel, polyglossia), else the interface's.
+  const [spellOverride, setSpellOverride] = useState(() => getSpellLanguage(id))
+  const [detectedLang, setDetectedLang] = useState<string>()
+  const spellLang = resolveSpellLanguage(spellOverride, detectedLang, uiLang)
   const [citing, setCiting] = useState<{ target: CiteTarget | null; suggest: boolean } | null>(null)
   const [citationChecks, setCitationChecks] = useState(false)
   const [proposal, setProposal] = useState<
@@ -307,13 +318,18 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
       const request = ++outlineRequest.current
       if (!main) return setOutline(emptyOutline)
       const exists = new Set(files.filter((f) => !f.dir).map((f) => f.path))
-      const read = async (p: string) => {
+      const readFile = async (p: string) => {
         const st = states.current.get(p)
         if (st) return st.doc.toString()
         const f = loaded.current.get(p)
         if (f) return f.text ? f.content : null
         if (!exists.has(p)) return null
         return outlineCache.current!.read(p)
+      }
+      const read = async (p: string) => {
+        const text = await readFile(p)
+        if (p === main && request === outlineRequest.current) setDetectedLang(text ? detectLanguage(text) : undefined)
+        return text
       }
       buildOutline(main, read, countEnabled ? { ...defaultRules, titles: prefs.wordCountTitles } : undefined)
         .then((o) => {
@@ -1274,6 +1290,34 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
                       </DropdownMenuItem>
                     </>
                   )}
+                  <DropdownMenuSub>
+                    <DropdownMenuSubTrigger>
+                      <SpellCheck /> {t('Spelling language')}
+                    </DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent className="w-56">
+                      <DropdownMenuRadioGroup
+                        value={spellOverride}
+                        onValueChange={(v) => {
+                          setSpellLanguage(id, v)
+                          setSpellOverride(v)
+                        }}
+                      >
+                        <DropdownMenuRadioItem value="">
+                          {t('Automatic ({language})', {
+                            language:
+                              spellLanguages.find((l) => l.tag === (detectedLang ?? uiLang))?.name ??
+                              detectedLang ??
+                              uiLang,
+                          })}
+                        </DropdownMenuRadioItem>
+                        {spellLanguages.map((l) => (
+                          <DropdownMenuRadioItem key={l.tag} value={l.tag}>
+                            {l.name}
+                          </DropdownMenuRadioItem>
+                        ))}
+                      </DropdownMenuRadioGroup>
+                    </DropdownMenuSubContent>
+                  </DropdownMenuSub>
                   <DropdownMenuSeparator />
                   <DropdownMenuGroup>
                     <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
@@ -1566,6 +1610,7 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
                   floatingChat={floatingChat}
                   symbols={symbols}
                   mainFile={project?.main_file}
+                  spellLang={spellLang}
                   projectId={id}
                   countEnabled={countEnabled}
                   onWordCount={onEditorWordCount}

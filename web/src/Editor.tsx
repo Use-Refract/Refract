@@ -6,6 +6,7 @@ import { EditorView, keymap, scrollPastEnd, tooltips } from '@codemirror/view'
 import { latexCompletion, opensArgument, type ProjectSymbols, signatureHint } from '@/lib/completion'
 import { completionHelp } from '@/lib/completion-help'
 import { latex } from '@/lib/editor'
+import { spellcheck } from '@/lib/spellcheck'
 import { stickyScroll } from '@/lib/sticky-scroll'
 import { getPrefs, usePrefs } from '@/lib/prefs'
 import { accept, proposal as pendingProposal, proposalField, propose, reject } from '@/lib/proposal'
@@ -34,6 +35,7 @@ const wrapping = new Compartment()
 const stickyHeaders = new Compartment()
 const counter = new Compartment()
 const lock = new Compartment()
+const spelling = new Compartment()
 const wrapExt = (on: boolean) => (on ? EditorView.lineWrapping : [])
 const stickyExt = (on: boolean, path: string) => (on && /\.tex$/i.test(path) ? stickyScroll : [])
 // Read-only, and every change refused: this also stops what the code dispatches itself (menu Cut and Paste, proposals, quick actions).
@@ -66,6 +68,7 @@ type Props = {
   onProposed?: (ok: boolean, pending?: boolean) => void // false: stale text or an unreviewed proposal
   symbols: RefObject<ProjectSymbols> // what completion offers; a ref, so a refresh doesn't render
   mainFile?: string
+  spellLang?: string // BCP 47 tag the browser spellchecks in
   readOnly?: boolean // nothing can change the text (a project in the trash); selecting and copying still work
 }
 
@@ -95,6 +98,7 @@ export default function Editor({
   onProposed,
   symbols,
   mainFile,
+  spellLang = 'en',
   readOnly = false,
 }: Props) {
   const host = useRef<HTMLDivElement>(null)
@@ -181,7 +185,7 @@ export default function Editor({
     )
   }
 
-  const { wrap, stickyScroll: showStickyHeaders, wordCountTitles } = usePrefs()
+  const { wrap, stickyScroll: showStickyHeaders, wordCountTitles, spellcheck: spellOn } = usePrefs()
   const extensions = useRef([
     basicSetup,
     scrollPastEnd(),
@@ -220,6 +224,7 @@ export default function Editor({
     wrapping.of(wrapExt(getPrefs().wrap)),
     stickyHeaders.of(stickyExt(getPrefs().stickyScroll, path)),
     lock.of(lockExt(false)),
+    spelling.of(spellcheck(getPrefs().spellcheck, spellLang)),
     // Highest precedence: basicSetup binds Mod-Enter to "insert blank line".
     Prec.highest(
       keymap.of([
@@ -329,6 +334,11 @@ export default function Editor({
   useEffect(() => {
     view.current!.dispatch({ effects: stickyHeaders.reconfigure(stickyExt(showStickyHeaders, path)) })
   }, [showStickyHeaders, path])
+
+  // The same for the spellcheck switch and the language.
+  useEffect(() => {
+    view.current!.dispatch({ effects: spelling.reconfigure(spellcheck(spellOn, spellLang)) })
+  }, [spellOn, spellLang, path])
 
   // Stored states keep the lock they were created with, so it is applied to whichever is shown.
   useEffect(() => {

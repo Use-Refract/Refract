@@ -180,6 +180,14 @@ function EditorPane() {
         >
           <SettingsSwitch checked={prefs.stickyScroll} onCheckedChange={(v) => setPref('stickyScroll', v)} />
         </SettingsRow>
+        <SettingsRow
+          label={t('Spellcheck')}
+          description={t(
+            "Underline misspelled words with your browser's spellchecker. LaTeX commands, math, comments and code are skipped. Set the language per project from the project menu.",
+          )}
+        >
+          <SettingsSwitch checked={prefs.spellcheck} onCheckedChange={(v) => setPref('spellcheck', v)} />
+        </SettingsRow>
         <SettingsRow label={t('Word count')}>
           <SettingsSwitch checked={prefs.wordCount} onCheckedChange={(v) => setPref('wordCount', v)} />
         </SettingsRow>

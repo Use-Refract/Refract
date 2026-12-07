@@ -17,6 +17,8 @@ export default {
   Close: 'Cerrar',
   'Close others': 'Cerrar las demás',
   'Close all': 'Cerrar todas',
+  'Spelling language': 'Idioma de corrección',
+  'Automatic ({language})': 'Automático ({language})',
   'Set as main file': 'Usar como archivo principal',
   'Copy path': 'Copiar ruta',
   'Fix this problem from the last compile, then compile to check it is gone:\n{problems}':
