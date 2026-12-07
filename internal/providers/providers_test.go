@@ -23,6 +23,7 @@ func TestStoreSealsAndKeepsKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { db.Close() }) // Windows can't remove the open file
 	s := &Store{DB: db, Key: make([]byte, 32)}
 	ctx := context.Background()
 	if err := s.Save(ctx, "u1", Config{ID: "oa", Kind: "openai"}); err == nil {
