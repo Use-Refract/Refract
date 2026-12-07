@@ -20,8 +20,8 @@
 // biber is optional and special: Tectonic 0.17 runs a program named
 // tectonic-biber found on its PATH, and the bundled biblatex (3.17) needs
 // biber 2.17 exactly, so a plain `biber` on the PATH is never used. Find("biber")
-// looks for tectonic-biber (REFRACT_BIBER_BIN names one), and BiberDir is the
-// folder to put on Tectonic's PATH.
+// looks for tectonic-biber (REFRACT_BIBER_BIN names one), and Biber returns the
+// executable and, only for the bundled one, its dedicated tree.
 //
 // Callers always run the absolute path Find returns. A bundled Git lives in its
 // own tree (see below) and is told, through GitEnv, to use only that tree's
@@ -218,14 +218,20 @@ func Find(name string) Tool {
 	return t
 }
 
-// BiberDir is the folder holding the tectonic-biber Find("biber") returns, to
-// put first on Tectonic's PATH, or "" when biber isn't available. A bundled
-// biber's whole folder (Perl included) must be readable by Tectonic.
-func BiberDir() string {
-	if t := Find("biber"); t.Found() {
-		return filepath.Dir(t.Path)
+// Biber returns the tectonic-biber Find("biber") returns (exe, absolute; ""
+// when biber isn't available) and tree, the dedicated bundled folder holding it
+// and its Perl tree, only when it is the bundled one. For a biber from
+// REFRACT_BIBER_BIN or the PATH, tree is "": its folder is not Refract's to
+// expose (it may hold unrelated files), so the compile sandbox mounts only exe.
+func Biber() (exe, tree string) {
+	t := Find("biber")
+	if !t.Found() {
+		return "", ""
 	}
-	return ""
+	if t.Source == SourceBundled {
+		return t.Path, filepath.Dir(t.Path)
+	}
+	return t.Path, ""
 }
 
 // Path returns the absolute path of a tool, or an error when it is missing.
