@@ -173,7 +173,7 @@ func (t *Tectonic) Compile(ctx context.Context, projectDir, mainFile string) (*R
 		prevPDF = nil
 	}
 	start := time.Now()
-	runErr := proctree.Run(cmd)
+	runErr := proctree.Run(procCtx, cmd)
 	pw.close()
 	dlMu.Lock()
 	downloads, wasStopped := dl, stopped

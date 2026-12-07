@@ -56,7 +56,7 @@ func runGitWithContext(ctx context.Context, dir string, base0, env []string, arg
 	cmd.Env = append(cmd.Env, env...)
 	var out, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &stderr
-	if err := proctree.Run(cmd); err != nil { // Windows: also ends MinGit's real git.exe
+	if err := proctree.Run(ctx, cmd); err != nil { // Windows: also ends MinGit's real git.exe
 		return "", fmt.Errorf("git %v: %w: %s", args, err, bytes.TrimSpace(stderr.Bytes()))
 	}
 	return out.String(), nil

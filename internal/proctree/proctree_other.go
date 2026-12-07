@@ -2,8 +2,11 @@
 
 package proctree
 
-import "os/exec"
+import (
+	"context"
+	"os/exec"
+)
 
 // Run runs cmd to completion like cmd.Run. Process groups, where they exist,
-// are the caller's business.
-func Run(cmd *exec.Cmd) error { return cmd.Run() }
+// are the caller's business, and so is cancelling: exec.CommandContext.
+func Run(_ context.Context, cmd *exec.Cmd) error { return cmd.Run() }
