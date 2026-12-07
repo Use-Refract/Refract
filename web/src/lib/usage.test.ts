@@ -1,7 +1,16 @@
 // Run with: node --test web/src/lib/usage.test.ts
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { allowanceLeft, compact, modelLabel, monthStart, ownUsage, renewalDate, totalTokens } from './usage.ts'
+import {
+  allowanceLeft,
+  compact,
+  modelLabel,
+  monthStart,
+  ownUsage,
+  periodStart,
+  renewalDate,
+  totalTokens,
+} from './usage.ts'
 
 const models = [
   {
@@ -68,4 +77,11 @@ test('own usage leaves out the included AI', () => {
     ownUsage([row('refract', true), row('mine'), row('chatgpt', false)]).map((u) => u.model),
     ['mine', 'chatgpt'],
   )
+})
+
+test('periodStart gives the report start for each period', () => {
+  const now = new Date(2026, 11, 7, 12)
+  assert.equal(periodStart('month', now), monthStart(now))
+  assert.equal(periodStart('days30', now), Math.floor(now.getTime() / 1000) - 30 * 86400)
+  assert.equal(periodStart('all', now), 0)
 })
