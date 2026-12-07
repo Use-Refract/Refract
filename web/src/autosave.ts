@@ -17,7 +17,7 @@ export class SaveConflict extends Error {
     this.etag = etag
   }
 }
-/** Saves content over the version with etag (undefined: create or unknown) and returns the new ETag, if any. */
+/** Saves content over the version with etag (undefined: unknown; '': the file must not exist) and returns the new ETag, if any. */
 type SaveFn = (path: string, content: string, etag: string | undefined) => Promise<string | undefined | void>
 
 type FileState = {
@@ -131,6 +131,11 @@ export class Autosaver {
     this.file(path).theirs = etag
   }
 
+  /** The unsaved content of path, if any. */
+  draft(path: string): string | undefined {
+    return this.files.get(path)?.pending
+  }
+
   /** Whether any file waits for the person to choose after a conflict. */
   anyConflict(): boolean {
     return this.unsaved().some(([p]) => this.hasConflict(p))
@@ -156,7 +161,7 @@ export class Autosaver {
     const f = this.files.get(path)
     if (!f?.conflict) return Promise.resolve()
     f.conflict = false
-    if (f.theirs !== undefined) f.etag = f.theirs // '' when it was deleted: written as new
+    if (f.theirs !== undefined) f.etag = f.theirs // '' when it was deleted: written only while it is still gone
     f.theirs = undefined
     return this.flush(path)
   }

@@ -286,3 +286,35 @@ test("the ETag a save returns is sent with the next one, and Keep mine sends the
   assert.equal(a.etag('b.tex'), '"v4"')
   assert.equal(a.etag('a.tex'), undefined)
 })
+
+test('Keep mine after a deletion conflict saves create-only, and a recreated file is a new conflict', async () => {
+  const sent: (string | undefined)[] = []
+  let answer: () => string = () => {
+    throw new SaveConflict('')
+  }
+  const a = new Autosaver(
+    async (_p, _c, etag) => {
+      sent.push(etag)
+      return answer()
+    },
+    { delay: 1_000_000 },
+  )
+  a.track('a.tex', '"v0"')
+  a.change('a.tex', 'mine')
+  await a.flush('a.tex') // deleted elsewhere: refused with no ETag
+  assert.equal(a.hasConflict('a.tex'), true)
+  // The file came back before the person chose: the create-only save is refused again.
+  answer = () => {
+    throw new SaveConflict('"recreated"')
+  }
+  await a.release('a.tex')
+  assert.deepEqual(sent, ['"v0"', ''])
+  assert.equal(a.hasConflict('a.tex'), true)
+  assert.equal(a.draft('a.tex'), 'mine')
+  // Keep mine again replaces the version that appeared.
+  answer = () => '"v2"'
+  await a.release('a.tex')
+  assert.deepEqual(sent.slice(2), ['"recreated"'])
+  assert.equal(a.hasConflict('a.tex'), false)
+  assert.equal(a.draft('a.tex'), undefined)
+})

@@ -115,3 +115,47 @@ test('leaving the project with a conflict open asks first', async ({ page, reque
   await expect(b.getByTestId('conflict-bar')).toBeVisible() // still here, text intact
   await expect(b.locator('.cm-content')).toContainText('from B')
 })
+
+test('text typed while the file is checked stays open when it was deleted elsewhere', async ({ page, request }) => {
+  const { b } = await setup(page, request)
+  const url = new URL(b.url())
+  const pid = url.pathname.split('/')[2]
+  await request.delete(`/api/projects/${pid}/file?path=main.tex`, { headers })
+  // The check comes back "deleted" only after the person typed.
+  await b.route('**/file?path=main.tex', async (route) => {
+    if (route.request().method() !== 'HEAD') return route.fallback()
+    await new Promise((r) => setTimeout(r, 2500))
+    await route.fallback()
+  })
+  await b.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await typeAtEnd(b, ' typed meanwhile')
+  await expect(b.getByTestId('conflict-bar')).toBeVisible()
+  await b.waitForTimeout(3000) // the delayed answer arrives
+  await expect(b.getByRole('button', { name: 'Close main.tex' })).toBeVisible()
+  await expect(b.getByTestId('conflict-bar')).toBeVisible()
+  await expect(b.locator('.cm-content')).toContainText('typed meanwhile')
+})
+
+test('closing a tab whose save is refused keeps it open on the conflict', async ({ page, request }) => {
+  const { a, b, onDisk } = await setup(page, request)
+  await typeAtEnd(a, ' from A')
+  await expect(saved(a)).toBeVisible()
+  await b.route('**/file?path=main.tex', async (route) => {
+    if (route.request().method() !== 'PUT') return route.fallback()
+    await new Promise((r) => setTimeout(r, 1000))
+    await route.fallback()
+  })
+  await typeAtEnd(b, ' from B')
+  await b.getByRole('button', { name: 'Close main.tex' }).click() // before the debounce fires
+  const bar = b.getByTestId('conflict-bar')
+  await expect(bar).toBeVisible()
+  await expect(b.getByRole('button', { name: 'Close main.tex' })).toBeVisible()
+  await expect(b.locator('.cm-content')).toContainText('from B')
+  await bar.getByRole('button', { name: 'Compare' }).click()
+  const cmp = b.getByTestId('conflict-compare')
+  await expect(cmp).toContainText('base text from B')
+  await expect(cmp).toContainText('base text from A')
+  await cmp.getByRole('button', { name: 'Close comparison' }).click()
+  await bar.getByRole('button', { name: 'Keep mine' }).click()
+  await expect.poll(onDisk).toBe('base text from B')
+})

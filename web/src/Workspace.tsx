@@ -287,7 +287,8 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
   if (!saver.current) {
     saver.current = new Autosaver(
       async (p, c, etag) => {
-        const saved = await writeFile(id, p, c, { etag }).catch((e) => {
+        // '' is a file known to be deleted: written only while it still doesn't exist.
+        const saved = await writeFile(id, p, c, { etag, create: etag === '' }).catch((e) => {
           // The file changed elsewhere: final, it waits for the person to choose.
           if (e instanceof FileChangedError) throw new SaveConflict(e.current)
           // WriteFile creates parent folders, so a 404 can only mean the project is gone.
@@ -697,6 +698,12 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
           continue
         }
         const now = await fileETag(id, p)
+        if (autosave.isDirty(p) || autosave.hasConflict(p)) {
+          // Typed (or refused) while the request was out: the text stays, and
+          // its save finds out what changed.
+          await autosave.flush(p)
+          continue
+        }
         if (now === null) {
           forget([p]) // deleted elsewhere
           reloaded = true
@@ -709,7 +716,7 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
           continue
         }
         const f = await readFile(id, p)
-        if (autosave.isDirty(p)) {
+        if (autosave.isDirty(p) || autosave.hasConflict(p)) {
           await autosave.flush(p) // typed meanwhile
           continue
         }
@@ -966,8 +973,14 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
       }
       try {
         const f = await readFile(id, path)
-        loaded.current.set(path, f)
-        track(path, f)
+        const draft = autosave.draft(path)
+        if (draft !== undefined && f.text) {
+          // A closed file whose text is still unsaved: it reopens with that text, and stays checked against the version it was based on.
+          loaded.current.set(path, { ...f, content: draft })
+        } else {
+          loaded.current.set(path, f)
+          track(path, f)
+        }
       } catch (e) {
         toast.error(errorText(e))
         return
@@ -1006,7 +1019,15 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
     if (active && paths.includes(active)) setActive(next[Math.min(tabs.indexOf(active), next.length - 1)])
   }
 
-  function close(path: string) {
+  async function close(path: string) {
+    if (autosave.isDirty(path) && !autosave.hasConflict(path)) {
+      // Let the save finish first: it may find the file changed elsewhere, and then the text must stay on screen.
+      await autosave.flush(path)
+      if (autosave.hasConflict(path)) {
+        setActive(path)
+        return
+      }
+    }
     if (autosave.hasConflict(path)) {
       // Its text can't be saved: closing would lose it.
       setConfirm({
