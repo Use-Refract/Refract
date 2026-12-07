@@ -23,7 +23,7 @@
 # Windows ships the official PAR build instead (a later change), and there
 # PAR_GLOBAL_TEMP must name a writable folder; here nothing needs one.
 set -eu
-# shellcheck source=tools-common.sh
+# shellcheck source-path=SCRIPTDIR source=tools-common.sh
 . "$(dirname "$0")/tools-common.sh"
 [ $# -eq 1 ] || die "usage: build-biber.sh <output-dir>"
 OS=$(uname -s)
