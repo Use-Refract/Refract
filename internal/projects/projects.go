@@ -60,7 +60,7 @@ type Service struct {
 	// addresses only, and git connects to the address that was checked.
 	PublicRemotes bool
 
-	// Biber says this installation can run biber (tools.BiberDir() != ""); the
+	// Biber says this installation can run biber (an executable from tools.Biber); the
 	// portability check warns about biblatex only when it can't.
 	Biber bool
 

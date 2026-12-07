@@ -52,26 +52,35 @@ type Tectonic struct {
 	Fonts    *fonts.Resolver // optional automatic family resolution; shared across builds
 	Sandbox  *Sandbox        // run tectonic inside it; nil = run it directly
 	Seed     *Seed           // already applied to CacheDir; restored when the cache is emptied
-	// BiberDir holds the tectonic-biber Tectonic runs for biblatex (tools.BiberDir);
-	// empty = none. Only this folder is put first on Tectonic's PATH, and the
-	// folder holds everything biber needs, so it can be mounted read-only alone.
+	// Biber and BiberTree come from tools.Biber. Biber is the tectonic-biber
+	// Tectonic runs for biblatex; empty = none. BiberTree is the dedicated
+	// bundled folder holding it and its Perl tree, or empty for an external
+	// biber. In the sandbox the tree is mounted read-only and put on the PATH;
+	// for an external biber only the executable is mounted (see sandbox.go).
+	// Unsandboxed, BiberTree or else the folder of Biber leads the PATH.
 	// Windows will also need a writable PAR_GLOBAL_TEMP for the PAR-packed biber
 	// (set here and in the sandbox); macOS and Linux run an unpacked Perl tree.
-	BiberDir string
+	Biber     string
+	BiberTree string
 }
 
 const maxOutput = 1 << 20
 
 // biberPath puts the biber folder first on path, so Tectonic runs our
-// tectonic-biber and nothing else from it.
-func biberPath(biberDir, path string) string {
-	if biberDir == "" {
+// tectonic-biber: the dedicated tree if any, else the executable's folder (an
+// unsandboxed run has no isolation boundary to protect).
+func biberPath(biber, tree, path string) string {
+	dir := tree
+	if dir == "" && biber != "" {
+		dir = filepath.Dir(biber)
+	}
+	if dir == "" {
 		return path
 	}
 	if path == "" {
-		return biberDir
+		return dir
 	}
-	return biberDir + string(os.PathListSeparator) + path
+	return dir + string(os.PathListSeparator) + path
 }
 
 func (t *Tectonic) Compile(ctx context.Context, projectDir, mainFile string) (*Result, error) {
@@ -141,7 +150,7 @@ func (t *Tectonic) Compile(ctx context.Context, projectDir, mainFile string) (*R
 		cmd, err = t.Sandbox.command(procCtx, sandboxJob{
 			Tectonic: bin, Args: args, Bundle: t.Bundle, Cache: t.CacheDir,
 			Project: projectDir, OutDir: outDir, Out: sandboxDir(out), WorkDir: workDir, Timeout: t.Timeout,
-			BiberDir: t.BiberDir,
+			Biber: t.Biber, BiberTree: t.BiberTree,
 		})
 		if err != nil {
 			return nil, err
@@ -151,7 +160,7 @@ func (t *Tectonic) Compile(ctx context.Context, projectDir, mainFile string) (*R
 		cmd.Dir = workDir
 		// A minimal environment: the document must not be able to \input
 		// /proc/self/environ and read secrets like REFRACT_SECRET_KEY.
-		cmd.Env = []string{"PATH=" + biberPath(t.BiberDir, os.Getenv("PATH")), "HOME=" + os.Getenv("HOME")}
+		cmd.Env = []string{"PATH=" + biberPath(t.Biber, t.BiberTree, os.Getenv("PATH")), "HOME=" + os.Getenv("HOME")}
 		if t.CacheDir != "" {
 			cmd.Env = append(cmd.Env, "TECTONIC_CACHE_DIR="+t.CacheDir)
 		}

@@ -300,7 +300,7 @@ func TestResourceChecksItsContents(t *testing.T) {
 
 func TestBiber(t *testing.T) {
 	dir := install(t)
-	if Find("biber").Found() || BiberDir() != "" {
+	if exe, tree := Biber(); Find("biber").Found() || exe != "" || tree != "" {
 		t.Fatal("nothing installed")
 	}
 	if got := Missing(); slices.Contains(got, "biber") {
@@ -315,19 +315,19 @@ func TestBiber(t *testing.T) {
 		t.Errorf("plain biber on the PATH: %+v", got)
 	}
 	pathBiber := fake(t, filepath.Join(onPath, BiberBinary))
-	if got := Find("biber"); got.Source != SourcePath || got.Path != pathBiber || BiberDir() != onPath {
-		t.Errorf("tectonic-biber on the PATH: %+v dir %q", got, BiberDir())
+	if got := Find("biber"); got.Source != SourcePath || got.Path != pathBiber || biberExe(t) != pathBiber || biberTree(t) != "" {
+		t.Errorf("tectonic-biber on the PATH: %+v, no tree", got)
 	}
 
 	bundledBiber := fake(t, filepath.Join(dir, "biber", BiberBinary))
 	fake(t, filepath.Join(dir, "biber", "perl", "bin", "perl"))
-	if got := Find("biber"); got.Source != SourceBundled || got.Path != bundledBiber || BiberDir() != filepath.Join(dir, "biber") {
-		t.Errorf("bundled beats PATH: %+v dir %q", got, BiberDir())
+	if got := Find("biber"); got.Source != SourceBundled || got.Path != bundledBiber || biberExe(t) != bundledBiber || biberTree(t) != filepath.Join(dir, "biber") {
+		t.Errorf("bundled beats PATH: %+v tree %q", got, biberTree(t))
 	}
 
 	over := fake(t, filepath.Join(t.TempDir(), "mine", BiberBinary))
 	t.Setenv("REFRACT_BIBER_BIN", over)
-	if got := Find("biber"); got.Source != SourceEnv || got.Path != over || BiberDir() != filepath.Dir(over) {
+	if got := Find("biber"); got.Source != SourceEnv || got.Path != over || biberExe(t) != over || biberTree(t) != "" {
 		t.Errorf("env beats bundled: %+v", got)
 	}
 	t.Setenv("REFRACT_BIBER_BIN", filepath.Join(t.TempDir(), "nope"))
@@ -367,3 +367,6 @@ func TestBiberUntrustedTreeIgnored(t *testing.T) {
 		t.Error("a symlink inside the tree should make it ignored")
 	}
 }
+
+func biberExe(t *testing.T) string  { t.Helper(); e, _ := Biber(); return e }
+func biberTree(t *testing.T) string { t.Helper(); _, d := Biber(); return d }

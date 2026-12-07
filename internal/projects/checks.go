@@ -32,7 +32,7 @@ var shellEscapePackages = []string{"minted", "pythontex", "svg"}
 const fontFix = "Put the font files in a fonts/ folder in the project and load them with Path = fonts/, Extension = .otf (or .ttf). Fonts that ship with TeX (Latin Modern etc.) can be loaded by file name."
 
 // Check scans the project's TeX sources for portability problems. biber says
-// whether this installation can run biber (tools.BiberDir() != ""): without it
+// whether this installation can run biber (an executable from tools.Biber): without it
 // biblatex needs backend=bibtex.
 func Check(dir string, biber bool) ([]Warning, error) {
 	var out []Warning

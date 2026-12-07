@@ -292,7 +292,7 @@ What the three `--security-opt` do, and why: bubblewrap builds each compile's sa
 
 To run it for a team without Docker, see [Run it without Docker](#run-it-without-docker).
 
-`scripts/smoke-team.sh <image>` checks a deployment like this one end to end: the refusals, a compile, and that one account's document can't see the database or another account's project (while the same probe sees both without the profile). Biber isn't available in the sandbox of this image yet: bibliographies need BibTeX (`natbib`, or `biblatex` with `backend=bibtex`). (With `REFRACT_BIBER_BIN` set, the sandbox mounts that biber's folder read-only and puts it on its `PATH`.)
+`scripts/smoke-team.sh <image>` checks a deployment like this one end to end: the refusals, a compile, and that one account's document can't see the database or another account's project (while the same probe sees both without the profile). Biber isn't available in the sandbox of this image yet: bibliographies need BibTeX (`natbib`, or `biblatex` with `backend=bibtex`). (With `REFRACT_BIBER_BIN` set, the sandbox mounts only that executable, read-only, as `/run/refract-biber/tectonic-biber` and puts that folder on its `PATH`; it must be self-contained or rely only on what the sandbox already mounts, such as `/usr`, otherwise bundle it. A bundled biber's own folder is mounted whole.)
 
 ### Run it without Docker
 
@@ -592,7 +592,7 @@ All settings are environment variables.
 | `REFRACT_TECTONIC_BUNDLE` | The Tectonic bundle: a URL (pinned in the image), or a local folder (required with the sandbox). With `refract local`, unset means the [TeX seed](#offline-first-pdf)'s bundle; naming another one turns the seed off. |
 | `REFRACT_TEX_SEED` | `refract local` only: the folder of the [TeX seed](#offline-first-pdf) to copy into the compile cache, or `none`. Default: `tex-seed/` in the bundled tools folder, when it is there and trusted. |
 | `REFRACT_TECTONIC_BIN`, `REFRACT_SYNCTEX_BIN`, `REFRACT_RG_BIN`, `REFRACT_GIT_BIN` | Use this program instead of the one [Refract finds](#where-refract-finds-its-tools). A path, or a name looked up on the `PATH`. If it isn't runnable, the tool counts as missing: Refract doesn't fall back to another. |
-| `REFRACT_BIBER_BIN` | A `tectonic-biber` executable (biber **2.17**, the version of the TeX bundle's biblatex) for documents that load `biblatex` without `backend=bibtex`. Tectonic only runs a program with that exact name, and its folder is put first on Tectonic's `PATH` (and bound read-only in the compile sandbox), so everything biber needs must be in that folder. See [Where Refract finds its tools](#where-refract-finds-its-tools). |
+| `REFRACT_BIBER_BIN` | A `tectonic-biber` executable (biber **2.17**, the version of the TeX bundle's biblatex) for documents that load `biblatex` without `backend=bibtex`. Tectonic only runs a program with that exact name, and its folder is put first on Tectonic's `PATH`. In the compile sandbox only the executable is bound (read-only), so it must be self-contained (for example PAR-packed) or rely only on what the sandbox mounts, like `/usr`. See [Where Refract finds its tools](#where-refract-finds-its-tools). |
 
 ### Read secrets from files
 
