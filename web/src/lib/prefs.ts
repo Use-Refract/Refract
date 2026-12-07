@@ -7,6 +7,7 @@ export type Prefs = {
   stickyScroll: boolean
   wordCountTitles: boolean
   wordCount: boolean
+  spellcheck: boolean // the browser's spellchecker in the editor
   chatBubble: boolean // collapsed assistant: a bubble instead of the input bar
   chatHeight: number // px of the open chat sheet; 0 = default
   chatDocked: boolean // the assistant as a side panel instead of floating over the editor
@@ -21,6 +22,7 @@ const defaults: Prefs = {
   wrap: true,
   stickyScroll: true,
   wordCount: false,
+  spellcheck: true,
   wordCountTitles: true,
   chatBubble: false,
   chatHeight: 0,
@@ -86,4 +88,23 @@ export function useSettingsSection(): string | null {
     },
     () => settingsSection,
   )
+}
+
+// Spelling language chosen for one project ('' = detect it from the document). Projects have no server-side
+// settings, and this is a per-person display choice like the other editor preferences, so it lives in this browser.
+const spellKey = (project: string) => `refract-spell-lang:${project}`
+export function getSpellLanguage(project: string): string {
+  try {
+    return localStorage.getItem(spellKey(project)) ?? ''
+  } catch {
+    return ''
+  }
+}
+export function setSpellLanguage(project: string, tag: string) {
+  try {
+    if (tag) localStorage.setItem(spellKey(project), tag)
+    else localStorage.removeItem(spellKey(project))
+  } catch {
+    /* private mode: not kept */
+  }
 }

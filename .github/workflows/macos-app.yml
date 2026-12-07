@@ -55,6 +55,8 @@ on:
       - ".github/workflows/macos-app.yml"
       - "scripts/build-*.sh"
       - "scripts/tools-common.sh"
+      - "packaging/biber/**"
+      - ".github/actions/biber/**"
       - "scripts/make-dmg*.py"
       - "scripts/requirements-dmg.txt"
       - "packaging/tools.lock"
@@ -111,6 +113,18 @@ jobs:
           set -- tools-archive/refract-tools-*-darwin-"$ARCH".tar.gz
           [ $# -eq 1 ] && [ -f "$1" ] || { echo "::error::expected one tools archive for $ARCH, found: $*"; exit 1; }
           echo "TOOLS_ARCHIVE=$PWD/$1" >> "$GITHUB_ENV"
+
+      # Without the archive, make builds one, and the tools archive needs biber: the cached tree
+      # tools.yml and ci.yml share (.github/actions/biber), built here on a cache miss.
+      - id: biber
+        if: ${{ !inputs.tools-artifact }}
+        uses: ./.github/actions/biber
+        with:
+          os: darwin
+          arch: ${{ matrix.arch }}
+      - name: Use the biber tree
+        if: ${{ !inputs.tools-artifact }}
+        run: echo "BIBER_DIR=${{ steps.biber.outputs.dir }}" >> "$GITHUB_ENV"
 
       - name: Signing secrets
         id: secrets
@@ -220,6 +234,9 @@ jobs:
           "$L/tectonic" --version
           "$L/rg" --version
           "$L/synctex" help 2>&1 | grep -q SyncTeX   # exits non-zero on some builds, so check its banner
+          # biber's Perl loads its modules under the hardened runtime: after signing, biber must still
+          # run and a biblatex document must compile with the app's own Tectonic (macos/smoke-biber.sh).
+          macos/smoke-biber.sh check/Refract.app
           check/Refract.app/Contents/Resources/Server/bin/refract version
 
       # The disk image people download (#128): the app, a link to Applications, a designed window.

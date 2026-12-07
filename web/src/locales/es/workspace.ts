@@ -37,6 +37,10 @@ export default {
   Close: 'Cerrar',
   'Close others': 'Cerrar las demás',
   'Close all': 'Cerrar todas',
+  'Document language': 'Idioma del documento',
+  "Sets the editor's language hint. Spellcheck uses your browser's or system's dictionaries.":
+    'Indica el idioma al editor. El corrector usa los diccionarios de tu navegador o sistema.',
+  'Automatic ({language})': 'Automático ({language})',
   'Set as main file': 'Usar como archivo principal',
   'Copy path': 'Copiar ruta',
   'Fix this problem from the last compile, then compile to check it is gone:\n{problems}':

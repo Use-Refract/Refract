@@ -5,8 +5,8 @@ Usage: package-linux.py <cli-tar.gz> <tools-tar.gz> <tag> <arch>
 
 <cli-tar.gz> is refract-<tag>-linux-<arch>.tar.gz as the build job made it (refract, README.md, LICENSE
 in the folder refract-<tag>-linux-<arch>/). It is rewritten in place with the layout internal/tools
-expects: bin/refract and libexec/refract/ (the tools archive's files: tectonic, synctex, rg, tex-seed/,
-licenses/, the manifest). There is no Git in it (the Linux tools archive has none: install git).
+expects: bin/refract and libexec/refract/ (the tools archive's files: tectonic, synctex, rg, biber/,
+tex-seed/, licenses/, the manifest). There is no Git in it (the Linux tools archive has none: install git).
 Everything is owned by root and not writable by group or others, so Refract trusts the folder.
 Verify the result with `tools-archive.py package`.
 """

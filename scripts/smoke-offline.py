@@ -8,10 +8,13 @@ Usage: smoke-offline.py <base-url> <phase> [argument]
   first-pdf a new project with the default template compiles to a PDF (the network may be on)
   tools-log <file> [tools]  (base-url "-") the startup log in <file> shows source=bundled for
             tectonic, synctex, rg and git, or for the comma-separated tools given (Linux packages
-            bundle no Git: "tectonic,synctex,rg")
+            bundle no Git, and macOS and Linux bundle biber: "tectonic,synctex,rg,biber")
+  compile   with SMOKE_BIBER=1 (macOS and Linux, whose archives bundle biber) it also compiles a
+            biblatex document offline, which needs the bundled biber
 Also used by smoke-offline-windows.py and the Windows zip check in release.yml.
 """
 import json
+import os
 import re
 import sys
 import time
@@ -121,6 +124,25 @@ def main():
                 continue
             n += 1
             print(f"smoke-offline: {label} ok ({took:.1f}s, synctex {why})")
+
+    if os.environ.get("SMOKE_BIBER") == "1":
+        # biblatex runs the bundled biber (Tectonic finds tectonic-biber on the PATH Refract gives it).
+        p = call("POST", "/api/projects", {"name": "smoke biblatex"})
+        main_file = p.get("main_file") or "main.tex"
+        tex = (b"\\documentclass{article}\n\\usepackage[style=authoryear]{biblatex}\n\\addbibresource{refs.bib}\n"
+               b"\\begin{document}\nSee \\textcite{knuth1984}.\n\\printbibliography\n\\end{document}\n")
+        bib = b"@book{knuth1984, author={Donald E. Knuth}, title={The {\\TeX}book}, publisher={Addison-Wesley}, year={1984}}\n"
+        call("PUT", "/api/projects/%s/file?path=%s" % (p["id"], main_file), tex)
+        call("PUT", "/api/projects/%s/file?path=refs.bib" % p["id"], bib)
+        call("PATCH", f"/api/projects/{p['id']}", {"main_file": main_file})
+        res = call("POST", f"/api/projects/{p['id']}/compile")
+        dl = res["downloads"]
+        bad = [x for x in res.get("problems") or [] if re.search(r"biber|undefined|citation", json.dumps(x), re.I)]
+        if not res["ok"] or not res.get("pdf") or dl["fetched"] or dl["offline"] or dl["missing"] or bad:
+            fail(f"biblatex: compile ok={res['ok']} pdf={res.get('pdf')} downloads={dl} problems={res['problems']}")
+        else:
+            n += 1
+            print("smoke-offline: biblatex compiled offline with the bundled biber")
 
     # A package the seed does not hold: offline, that is a quick "needs a download", not a hang.
     p = call("POST", "/api/projects", {"name": "smoke needs forest"})

@@ -5,6 +5,15 @@ export function monthStart(now: Date): number {
   return Math.floor(new Date(now.getFullYear(), now.getMonth(), 1).getTime() / 1000)
 }
 
+export type UsagePeriod = 'month' | 'days30' | 'all'
+
+/** The `since` (Unix seconds) the usage report takes for a period; "all" is the epoch. */
+export function periodStart(period: UsagePeriod, now: Date): number {
+  if (period === 'all') return 0
+  if (period === 'days30') return Math.floor(now.getTime() / 1000) - 30 * 86400
+  return monthStart(now)
+}
+
 /** A token count for people: 1234567 → "1.2M" in English, "1,2 M" in Spanish. */
 export function compact(n: number, lang: string): string {
   return new Intl.NumberFormat(lang, { notation: 'compact', maximumFractionDigits: 1 }).format(n)

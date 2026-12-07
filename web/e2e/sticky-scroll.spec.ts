@@ -61,20 +61,16 @@ test('sticky scroll shows enclosing LaTeX structures and the editor setting pers
   await expect(rows).toHaveText([source[1], source[14]])
   await expect.poll(lastRowOffset).toBeCloseTo(1, 1)
   // A header sticks as its own line reaches the row, and is drawn like that line.
+  // The innermost spans carry the highlighting (the editor's line may also wrap
+  // them in spans of its own, such as the spellchecker's).
   const header = page.locator('.cm-line').filter({ hasText: source[14] })
   expect((await rows.last().boundingBox())!.x).toBeCloseTo((await header.boundingBox())!.x + 6, 0)
-  expect(
-    await rows
-      .last()
-      .locator('span')
+  const leafColor = (line: typeof header) =>
+    line
+      .locator('span:not(:has(span))')
       .first()
-      .evaluate((el) => getComputedStyle(el).color),
-  ).toBe(
-    await header
-      .locator('span')
-      .first()
-      .evaluate((el) => getComputedStyle(el).color),
-  )
+      .evaluate((el) => getComputedStyle(el).color)
+  expect(await leafColor(rows.last())).toBe(await leafColor(header))
   await scrollTo(17.5) // past \end{document}
   await expect(panel).toBeHidden()
 

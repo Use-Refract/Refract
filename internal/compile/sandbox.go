@@ -48,15 +48,17 @@ const (
 const sandboxHelp = "see \"Compile sandbox\" in the README"
 
 type sandboxJob struct {
-	Tectonic string // the executable, as the server finds it
-	Args     []string
-	Bundle   string // local folder
-	Cache    string
-	Project  string   // the project folder, or an assistant turn's worktree: read-only
-	OutDir   string   // inside Project: the only writable place, mounted from Out
-	Out      *os.File // OutDir, opened and checked: the handle is mounted, not the path, so a symlink swapped in later changes nothing
-	WorkDir  string
-	Timeout  time.Duration // the compile's wall-clock limit; sets the CPU limit
+	Tectonic  string // the executable, as the server finds it
+	Args      []string
+	Bundle    string // local folder
+	Cache     string
+	Project   string   // the project folder, or an assistant turn's worktree: read-only
+	OutDir    string   // inside Project: the only writable place, mounted from Out
+	Out       *os.File // OutDir, opened and checked: the handle is mounted, not the path, so a symlink swapped in later changes nothing
+	WorkDir   string
+	Timeout   time.Duration // the compile's wall-clock limit; sets the CPU limit
+	Biber     string        // the tectonic-biber executable; "" = none
+	BiberTree string        // its dedicated bundled folder (with the Perl tree), or "" for an external biber
 }
 
 // prepare resolves, once, the programs and the root-level symlinks the
@@ -111,6 +113,13 @@ func (s *Sandbox) resolve(tectonic string) error {
 	return nil
 }
 
+// sandboxBiberDir is where an external biber's executable appears in the
+// sandbox, named biberName (the only name Tectonic runs).
+const (
+	sandboxBiberDir = "/run/refract-biber"
+	biberName       = "tectonic-biber"
+)
+
 // command builds the bwrap command line for one compile.
 func (s *Sandbox) command(ctx context.Context, j sandboxJob) (*exec.Cmd, error) {
 	if err := s.prepare(j.Tectonic); err != nil {
@@ -128,14 +137,35 @@ func (s *Sandbox) command(ctx context.Context, j sandboxJob) (*exec.Cmd, error) 
 	}
 
 	args := slices.Clone(s.base)
+	sandboxPath := "/usr/bin:/bin"
 	// --tmpfs /tmp comes first: a project under /tmp is mounted on top of it.
 	args = append(args, "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
-		"--ro-bind", s.tectonicPath, s.tectonicPath,
+		"--ro-bind", s.tectonicPath, s.tectonicPath)
+	switch {
+	case j.BiberTree != "":
+		// Read-only and whole: the wrapper and its Perl tree live together in
+		// a folder that holds nothing else.
+		args = append(args, "--ro-bind", j.BiberTree, j.BiberTree)
+		sandboxPath = j.BiberTree + ":" + sandboxPath
+	case j.Biber != "":
+		// An external biber: its folder may hold unrelated files, so only the
+		// executable (symlinks resolved) is visible, under a fixed name. It must
+		// be self-contained or rely only on what the sandbox already mounts
+		// (/usr, /lib...), e.g. a PAR-packed biber or a distribution's under
+		// /usr; otherwise bundle it.
+		exe, err := filepath.EvalSymlinks(j.Biber)
+		if err != nil {
+			return nil, fmt.Errorf("biber: %w", err)
+		}
+		args = append(args, "--ro-bind", exe, sandboxBiberDir+"/"+biberName)
+		sandboxPath = sandboxBiberDir + ":" + sandboxPath
+	}
+	args = append(args,
 		"--ro-bind", j.Bundle, j.Bundle,
 		"--ro-bind", j.Cache, j.Cache,
 		"--ro-bind", j.Project, j.Project,
 		"--bind-fd", "3", j.OutDir, // cmd.ExtraFiles[0]; bwrap closes it once mounted
-		"--setenv", "PATH", "/usr/bin:/bin", "--setenv", "HOME", "/tmp", "--setenv", "TECTONIC_CACHE_DIR", j.Cache,
+		"--setenv", "PATH", sandboxPath, "--setenv", "HOME", "/tmp", "--setenv", "TECTONIC_CACHE_DIR", j.Cache,
 		"--chdir", j.WorkDir,
 		// The limits are applied inside: RLIMIT_NPROC counts every thread of the
 		// user, so around bwrap a busy server would fail to start it.
