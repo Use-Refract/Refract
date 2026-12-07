@@ -20,7 +20,7 @@ func TestBiberPath(t *testing.T) {
 		{"", "", "/usr/bin", "/usr/bin"},
 		{"/x/biber/tectonic-biber", "/x/biber", "/usr/bin", "/x/biber" + sep + "/usr/bin"},
 		{"/x/biber/tectonic-biber", "/x/biber", "", "/x/biber"},
-		{"/y/bin/tectonic-biber", "", "/usr/bin", "/y/bin" + sep + "/usr/bin"},
+		{"/y/bin/tectonic-biber", "", "/usr/bin", filepath.FromSlash("/y/bin") + sep + "/usr/bin"}, // the folder as the OS writes it
 	} {
 		if got := biberPath(c.biber, c.tree, c.path); got != c.want {
 			t.Errorf("biberPath(%q, %q, %q) = %q, want %q", c.biber, c.tree, c.path, got, c.want)
