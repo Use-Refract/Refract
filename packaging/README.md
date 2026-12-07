@@ -106,6 +106,36 @@ lock before use (`scripts/tools-common.sh`).
 | Git, macOS (GPLv2, parts LGPL 2.1) | built from the official source tarball, `RUNTIME_PREFIX`, HTTPS through macOS's libcurl, Apple Common Crypto; no OpenSSL, expat, Perl, Python, Tcl or gettext | links only libSystem, libz, libiconv, libcurl and the CoreFoundation and CoreServices frameworks, which macOS provides; the smoke test fails if anything else is linked |
 | Git, Windows (GPLv2 and the MSYS2/MinGW component licences) | MinGit from Git for Windows, unmodified | |
 
+### biber (in progress: the runtime and the build script; archives, Docker and Windows follow)
+
+biber is optional. The pinned TeX bundle has biblatex 3.17, which needs **biber 2.17 exactly**,
+and Tectonic runs a program named `tectonic-biber` from its `PATH`, so the tools folder gets a
+folder of its own:
+
+```
+biber/tectonic-biber     a POSIX sh script: execs ./perl/bin/perl ./perl/bin/biber "$@" with PERL5LIB & co. unset
+biber/perl/              Perl 5.40 built with -Duserelocatableinc, plus biber 2.17 and its CPAN modules
+biber/licenses/          Perl's Copying and Artistic, biber's README
+```
+
+Only `biber/` goes on Tectonic's `PATH` (and, in the bwrap sandbox, is bound read-only and put
+first on its `PATH`), never the tools folder. Nothing is unpacked or written at run time on
+macOS and Linux (no PAR); Windows will ship the official PAR `.exe` and needs a writable
+`PAR_GLOBAL_TEMP` for it (a seam is marked in `internal/compile/compile.go`).
+`scripts/build-biber.sh <out-dir>` builds the tree for the host (macOS or Linux, on the target
+architecture): Perl and biber are downloaded from the pins in `packaging/tools.lock`
+(`PERL_*`, `BIBER_*`), `packaging/biber/*.patch` is applied to biber (a missing `;` that Perl
+5.40 refuses, and the https stack removed from its requirements, so remote `.bib` files can't be
+fetched and no OpenSSL or CA bundle is involved), and the build fails unless every compiled
+module links only system libraries (on macOS `/usr/lib` and `/System`; on Linux glibc and libz:
+bundling libxml2 and libxslt there is for the Linux archive change). It ends by running the tree
+from another folder with an empty environment.
+
+**Gap:** the CPAN modules biber depends on come from `cpan.metacpan.org` at their current
+versions; only the Perl and biber downloads are pinned by hash. A `cpanfile.snapshot` with a hash
+per distribution is planned. Until then a rebuild is not bit-for-bit reproducible, and the
+licences of those modules are not collected into `licenses/` yet.
+
 **Licence obligations.** Each archive carries the licence texts under `licenses/`. Git is GPLv2:
 the macOS archive includes the exact source tarball (`licenses/git/source/`) and a source
 offer; the Windows archive includes MinGit's `LICENSE.txt`, its component list and a written

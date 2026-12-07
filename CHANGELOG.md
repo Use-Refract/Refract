@@ -19,6 +19,7 @@ Notable changes to Refract. The format follows [Keep a Changelog](https://keepac
 - `refract local --status` prints a JSON `error` line when it fails, instead of nothing.
 - `window.refractFlush()` in the web app saves pending edits and tells whether everything was saved, for the desktop app to call before it stops the server.
 - The macOS app updates itself with Sparkle 2 (**Refract → Check for Updates…**, automatic checks when the person agrees), from a feed per architecture published with the release and signed with an EdDSA key. Before it relaunches, the server stops the way it does on quit. A failed or interrupted download, or an update that doesn't verify, leaves the running app as it is. `scripts/make-appcast.py` writes the feed from the release's CHANGELOG section.
+- Optional biber 2.17 for documents that load `biblatex` without `backend=bibtex`: Refract looks for a `tectonic-biber` (`REFRACT_BIBER_BIN`, the bundled `biber/` folder, the `PATH`; never a plain `biber`, whose version might not match the TeX bundle) and puts its folder on Tectonic's `PATH` and in the compile sandbox. A missing biber is logged at startup and explained by the document check, not by the missing-tools notice. `scripts/build-biber.sh` builds a relocatable Perl tree with biber for macOS and Linux.
 
 ### Changed
 

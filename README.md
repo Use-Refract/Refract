@@ -292,7 +292,7 @@ What the three `--security-opt` do, and why: bubblewrap builds each compile's sa
 
 To run it for a team without Docker, see [Run it without Docker](#run-it-without-docker).
 
-`scripts/smoke-team.sh <image>` checks a deployment like this one end to end: the refusals, a compile, and that one account's document can't see the database or another account's project (while the same probe sees both without the profile). Biber isn't available in the sandbox: bibliographies need BibTeX (`natbib`, or `biblatex` with `backend=bibtex`).
+`scripts/smoke-team.sh <image>` checks a deployment like this one end to end: the refusals, a compile, and that one account's document can't see the database or another account's project (while the same probe sees both without the profile). Biber isn't available in the sandbox of this image yet: bibliographies need BibTeX (`natbib`, or `biblatex` with `backend=bibtex`). (With `REFRACT_BIBER_BIN` set, the sandbox mounts only that executable, read-only, as `/run/refract-biber/tectonic-biber` and puts that folder on its `PATH`; it must be self-contained or rely only on what the sandbox already mounts, such as `/usr`, otherwise bundle it. A bundled biber's own folder is mounted whole.)
 
 ### Run it without Docker
 
@@ -592,6 +592,7 @@ All settings are environment variables.
 | `REFRACT_TECTONIC_BUNDLE` | The Tectonic bundle: a URL (pinned in the image), or a local folder (required with the sandbox). With `refract local`, unset means the [TeX seed](#offline-first-pdf)'s bundle; naming another one turns the seed off. |
 | `REFRACT_TEX_SEED` | `refract local` only: the folder of the [TeX seed](#offline-first-pdf) to copy into the compile cache, or `none`. Default: `tex-seed/` in the bundled tools folder, when it is there and trusted. |
 | `REFRACT_TECTONIC_BIN`, `REFRACT_SYNCTEX_BIN`, `REFRACT_RG_BIN`, `REFRACT_GIT_BIN` | Use this program instead of the one [Refract finds](#where-refract-finds-its-tools). A path, or a name looked up on the `PATH`. If it isn't runnable, the tool counts as missing: Refract doesn't fall back to another. |
+| `REFRACT_BIBER_BIN` | A `tectonic-biber` executable (biber **2.17**, the version of the TeX bundle's biblatex) for documents that load `biblatex` without `backend=bibtex`. Tectonic only runs a program with that exact name, and its folder is put first on Tectonic's `PATH`. In the compile sandbox only the executable is bound (read-only), so it must be self-contained (for example PAR-packed) or rely only on what the sandbox mounts, like `/usr`. See [Where Refract finds its tools](#where-refract-finds-its-tools). |
 
 ### Read secrets from files
 
@@ -608,7 +609,7 @@ For example, if Docker Compose mounts a secret named `refract_key` for the Refra
 
 ### Where Refract finds its tools
 
-Refract runs `tectonic` (compiling), `synctex` (source ↔ PDF jumps), `rg` (the assistant's search) and `git` (history). For each it looks, in this order, at:
+Refract runs `tectonic` (compiling), `synctex` (source ↔ PDF jumps), `rg` (the assistant's search) and `git` (history), and, when it has one, `biber` (bibliographies of `biblatex`). For each it looks, in this order, at:
 
 1. its `REFRACT_<NAME>_BIN` variable (see [Configuration](#configuration));
 2. the folder of bundled tools next to the program: `../libexec/refract/` relative to the `refract` executable on macOS and Linux, and the executable's own folder on Windows (symbolic links of the executable are resolved first);
@@ -620,6 +621,9 @@ It always runs the absolute path it found, and the startup log says what was fou
 libexec/refract/
   tectonic  synctex  rg          (.exe on Windows)
   tex-seed/                      the TeX seed (see Offline first PDF)
+  biber/
+    tectonic-biber               optional: a script that runs the Perl tree next to it (macOS, Linux)
+    perl/                        a relocatable Perl with biber 2.17 and its modules
   git/
     bin/git                      macOS and Linux
     libexec/git-core/            Git's helpers
@@ -631,6 +635,8 @@ For a Git found in `git/bin/`, Refract sets `GIT_EXEC_PATH` to `git/libexec/git-
 **Trust.** Whoever can replace a bundled program runs code as the user running Refract. On macOS and Linux Refract therefore ignores the bundled folder, or any single bundled tool, when it or any folder up to `libexec/` is writable by group or others, or owned by neither the current user nor root, and logs why once (it then falls back to the `PATH`). Bundled Git also requires its helper directory and checks its supporting files and templates under `git/`. On Windows Refract trusts the executable's own folder as it is and can't check its permissions: install it where only administrators can write (for example under `Program Files`), because anyone who can write there can make Refract run their programs. A per-user install under `%LocalAppData%\Programs\Refract` (where the desktop installer puts it) is fine too: only that user, SYSTEM and administrators can write there, and whoever can replace a tool there already runs as that user, the same rule as on Unix.
 
 A missing tool doesn't stop Refract: it logs what won't work without it and the web app shows one notice. Without `git`, creating projects and using project history are unavailable (whoever installed Refract can repair the installation or install Git); without `tectonic`, compiling doesn't work; without `synctex`, jumping between source and PDF is unavailable; without `rg`, the assistant can't search the project. The compile sandbox resolves Tectonic the same way.
+
+**biber is optional and special.** The TeX bundle Refract pins has biblatex 3.17, which needs biber 2.17 exactly (newer biber versions refuse its files), and Tectonic runs a program named `tectonic-biber` from its `PATH`. So Refract looks only for a `tectonic-biber` (`REFRACT_BIBER_BIN`, then `biber/tectonic-biber` in the bundled folder, then the `PATH`) and never uses a plain `biber` it finds there. Its folder, and only that folder, goes first on Tectonic's `PATH`; the bundled folder `biber/` is checked like the other bundled trees (every file inside, no symbolic links) before it is used. Without biber the startup log warns, the web app shows no notice, and a document that loads `biblatex` without `backend=bibtex` gets a warning saying so (use `backend=bibtex`, reinstall Refract, or set `REFRACT_BIBER_BIN`). The bundled biber has no https support: it can't fetch a remote `.bib` file.
 
 ### Connect GitHub
 

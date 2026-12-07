@@ -33,6 +33,7 @@ import (
 	"github.com/ponytojas/Refract/internal/providers"
 	"github.com/ponytojas/Refract/internal/siwc"
 	"github.com/ponytojas/Refract/internal/store"
+	"github.com/ponytojas/Refract/internal/tools"
 	"github.com/ponytojas/Refract/internal/usage"
 	"github.com/ponytojas/Refract/internal/users"
 	"github.com/ponytojas/Refract/web"
@@ -304,8 +305,9 @@ func run(ctx context.Context, opts runOptions) error {
 		usage:     &usage.Recorder{DB: db},
 	}
 
+	biberExe, biberTree := tools.Biber()
 	pa := &projectsAPI{
-		svc: &projects.Service{DB: db, Dir: filepath.Join(dataDir, "projects"), Limits: projects.DefaultLimits, Key: key, PublicRemotes: publicOnly},
+		svc: &projects.Service{DB: db, Dir: filepath.Join(dataDir, "projects"), Limits: projects.DefaultLimits, Key: key, PublicRemotes: publicOnly, Biber: biberExe != ""},
 		tmp: filepath.Join(dataDir, "tmp"),
 	}
 	exports := newAccountExports(ctx, pa.svc, pa.tmp)
@@ -320,11 +322,13 @@ func run(ctx context.Context, opts runOptions) error {
 		tex = setupTeXSeed(os.Getenv, dataDir, cfg.sandbox)
 	}
 	tectonic := &compile.Tectonic{
-		Bundle:   tex.bundle,
-		CacheDir: tex.cache,
-		Seed:     tex.seed,
-		Timeout:  cfg.timeout,
-		Fonts:    fontResolver,
+		Bundle:    tex.bundle,
+		CacheDir:  tex.cache,
+		Seed:      tex.seed,
+		Timeout:   cfg.timeout,
+		Fonts:     fontResolver,
+		Biber:     biberExe,
+		BiberTree: biberTree,
 	}
 	if cfg.sandbox == "bwrap" {
 		tectonic.Sandbox = &compile.Sandbox{}

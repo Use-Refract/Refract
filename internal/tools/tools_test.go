@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -30,7 +31,7 @@ func install(t *testing.T) string {
 	executable = func() (string, error) { return exe, nil }
 	t.Cleanup(func() { executable = os.Executable })
 	t.Setenv("PATH", t.TempDir()) // empty: nothing found on the PATH
-	for _, n := range Names {
+	for _, n := range append(slices.Clone(Names), Optional...) {
 		t.Setenv(EnvVar(n), "")
 	}
 	d, _ := filepath.EvalSymlinks(root)
@@ -47,6 +48,7 @@ func TestBundledOnly(t *testing.T) {
 	fake(t, filepath.Join(dir, "rg"))
 	fake(t, filepath.Join(dir, "git", "bin", "git"))
 	fake(t, filepath.Join(dir, "git", "libexec", "git-core", "git"))
+	fake(t, filepath.Join(dir, "biber", "tectonic-biber"))
 	for _, tl := range All() {
 		if !tl.Found() || tl.Source != SourceBundled || !filepath.IsAbs(tl.Path) {
 			t.Errorf("%+v", tl)
@@ -295,3 +297,76 @@ func TestResourceChecksItsContents(t *testing.T) {
 		t.Errorf("after cleaning up: %q", got)
 	}
 }
+
+func TestBiber(t *testing.T) {
+	dir := install(t)
+	if exe, tree := Biber(); Find("biber").Found() || exe != "" || tree != "" {
+		t.Fatal("nothing installed")
+	}
+	if got := Missing(); slices.Contains(got, "biber") {
+		t.Errorf("biber is optional, Missing = %v", got)
+	}
+
+	// A plain biber on the PATH is never used: its version must match biblatex.
+	onPath := t.TempDir()
+	t.Setenv("PATH", onPath)
+	fake(t, filepath.Join(onPath, "biber"))
+	if got := Find("biber"); got.Found() {
+		t.Errorf("plain biber on the PATH: %+v", got)
+	}
+	pathBiber := fake(t, filepath.Join(onPath, BiberBinary))
+	if got := Find("biber"); got.Source != SourcePath || got.Path != pathBiber || biberExe(t) != pathBiber || biberTree(t) != "" {
+		t.Errorf("tectonic-biber on the PATH: %+v, no tree", got)
+	}
+
+	bundledBiber := fake(t, filepath.Join(dir, "biber", BiberBinary))
+	fake(t, filepath.Join(dir, "biber", "perl", "bin", "perl"))
+	if got := Find("biber"); got.Source != SourceBundled || got.Path != bundledBiber || biberExe(t) != bundledBiber || biberTree(t) != filepath.Join(dir, "biber") {
+		t.Errorf("bundled beats PATH: %+v tree %q", got, biberTree(t))
+	}
+
+	over := fake(t, filepath.Join(t.TempDir(), "mine", BiberBinary))
+	t.Setenv("REFRACT_BIBER_BIN", over)
+	if got := Find("biber"); got.Source != SourceEnv || got.Path != over || biberExe(t) != over || biberTree(t) != "" {
+		t.Errorf("env beats bundled: %+v", got)
+	}
+	t.Setenv("REFRACT_BIBER_BIN", filepath.Join(t.TempDir(), "nope"))
+	if got := Find("biber"); got.Found() {
+		t.Errorf("a broken override is final: %+v", got)
+	}
+}
+
+func TestBiberUntrustedTreeIgnored(t *testing.T) {
+	dir := install(t)
+	bin := fake(t, filepath.Join(dir, "biber", BiberBinary))
+	lib := fake(t, filepath.Join(dir, "biber", "perl", "lib", "Biber.pm"))
+	if !Find("biber").Found() {
+		t.Fatal("a private bundled tree should be used")
+	}
+	for name, p := range map[string]string{"wrapper": bin, "perl module": lib, "perl folder": filepath.Dir(lib)} {
+		fi, _ := os.Stat(p)
+		mode := fi.Mode().Perm()
+		if err := os.Chmod(p, mode|0o002); err != nil {
+			t.Fatal(err)
+		}
+		if Find("biber").Found() {
+			t.Errorf("a world-writable %s should make the biber tree ignored", name)
+		}
+		if err := os.Chmod(p, mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := filepath.Join(dir, "biber", "perl", "bin", "perl5")
+	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(lib, link); err != nil {
+		t.Fatal(err)
+	}
+	if Find("biber").Found() {
+		t.Error("a symlink inside the tree should make it ignored")
+	}
+}
+
+func biberExe(t *testing.T) string  { t.Helper(); e, _ := Biber(); return e }
+func biberTree(t *testing.T) string { t.Helper(); _, d := Biber(); return d }
