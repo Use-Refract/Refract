@@ -125,6 +125,11 @@ var migrations = []string{
 	UPDATE sessions SET created_at = expires_at - 2592000, last_seen_at = CAST(strftime('%s', 'now') AS INTEGER)`,
 	// Existing accounts keep their privileges. The operator grants this role explicitly.
 	`ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0 CHECK (is_admin IN (0, 1))`,
+	// The plan and project-size columns served only the hosted service's
+	// limits (S5), which are gone. No index or view uses them.
+	`ALTER TABLE projects DROP COLUMN size_bytes;
+	ALTER TABLE projects DROP COLUMN size_measured_at;
+	ALTER TABLE users DROP COLUMN plan`,
 }
 
 // Open opens (creating if needed) the database at path and applies pending migrations.
