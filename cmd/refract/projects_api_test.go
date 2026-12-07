@@ -224,6 +224,17 @@ func TestFileETagAndConditionalWrites(t *testing.T) {
 	if w = do("PUT", "new.tex", "again", map[string]string{"If-None-Match": "*"}); w.Code != http.StatusConflict || read("new.tex") != "n" {
 		t.Fatalf("create-only over existing: %d %q", w.Code, read("new.tex"))
 	}
+	// A refused conditional save in a folder that no longer exists doesn't recreate it.
+	if w = do("PUT", "gone/dir/f.tex", "x", map[string]string{"If-Match": etag1}); w.Code != http.StatusConflict {
+		t.Fatalf("stale save in a deleted folder: %d", w.Code)
+	}
+	if _, err := os.Stat(filepath.Join(svc.Path(p.ID), "gone")); !os.IsNotExist(err) {
+		t.Fatalf("refused save recreated the folder: %v", err)
+	}
+	// The same save as a create makes the folders.
+	if w = do("PUT", "gone/dir/f.tex", "x", map[string]string{"If-None-Match": "*"}); w.Code != http.StatusNoContent || read("gone/dir/f.tex") != "x" {
+		t.Fatalf("create in new folders: %d", w.Code)
+	}
 }
 
 // Two writers holding the same ETag: exactly one passes.

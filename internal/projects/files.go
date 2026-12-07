@@ -160,16 +160,12 @@ func (s *Service) WriteFileIf(ctx context.Context, id, p string, r io.Reader, co
 		return "", err
 	}
 	defer root.Close()
-	if d := path.Dir(p); d != "." {
-		if err := root.MkdirAll(d, 0o755); err != nil {
-			return "", err
-		}
-	}
-	// The content goes to a temp file first, outside the lock; only the check
-	// and the rename are inside it.
+	// The content goes to a temp file (at the project root, so no folder has to
+	// exist yet) first, outside the lock; only the check, the folders and the
+	// rename are inside it.
 	suffix := make([]byte, 6)
 	rand.Read(suffix)
-	tmp := path.Join(path.Dir(p), saveTempPrefix+hex.EncodeToString(suffix))
+	tmp := saveTempPrefix + hex.EncodeToString(suffix)
 	f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		return "", err
@@ -203,6 +199,11 @@ func (s *Service) WriteFileIf(ctx context.Context, id, p string, r io.Reader, co
 		}
 		if (cond.IfNoneMatch && err == nil) || (cond.IfMatch != "" && cond.IfMatch != cur) {
 			return "", &ErrFileChanged{ETag: cur}
+		}
+	}
+	if d := path.Dir(p); d != "." {
+		if err := root.MkdirAll(d, 0o755); err != nil {
+			return "", err
 		}
 	}
 	if err := root.Rename(tmp, p); err != nil {
