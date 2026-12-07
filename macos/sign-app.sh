@@ -6,7 +6,8 @@
 #                          Default "-": ad hoc, for development builds (not accepted by Gatekeeper).
 #   REFRACT_KEYCHAIN       optional keychain to look the identity up in (CI uses a temporary one)
 #
-# Hardened runtime everywhere. No entitlements, on purpose: see macos/README.md, "Signing".
+# Hardened runtime everywhere. No entitlements with a real identity, on purpose: see macos/README.md,
+# "Signing". An ad hoc build gives the app's executable and the bundled Perl one entitlement, below.
 # A Developer ID Application identity also gets a secure timestamp, which notarization requires.
 # Sparkle.framework is a bundle and is signed as one, see below.
 # Signatures live in the files, so symlinks (Git's hundreds of git-* links) are not signed.
@@ -25,7 +26,10 @@ esac
 # Library validation (part of the hardened runtime) loads only libraries signed by the same team.
 # An ad hoc build has no team, so the embedded Sparkle.framework could never load: ad hoc builds
 # (development only, never accepted by Gatekeeper) switch that one check off for the app's own
-# executable, which is the only place a framework is loaded. A real identity gets no entitlement.
+# executable, which is the only place a framework is loaded. The same holds for the bundled Perl
+# (biber/perl/bin/perl), which dlopens its XS modules (Cwd.bundle, ...): ad hoc signed, they have no
+# team either, so Perl would fail with "different Team IDs". A real identity gets no entitlement: Perl
+# and every module are signed by one team, and library validation passes.
 ENTITLEMENTS=
 if [ "$IDENTITY" = "-" ]; then
   ENTITLEMENTS=$(mktemp)
@@ -59,7 +63,12 @@ FW="$APP/Contents/Frameworks/Sparkle.framework"
 (cd "$APP/Contents" && find . -type f ! -path './MacOS/*' ! -path './Frameworks/Sparkle.framework/*' -print) | while IFS= read -r rel; do
   f="$APP/Contents/${rel#./}"
   case "$(file -b "$f")" in
-    *Mach-O*) sign "$f" --identifier "$BUNDLE_ID.$(basename "$f")" ;;
+    *Mach-O*)
+      if [ -n "$ENTITLEMENTS" ] && [ "$rel" = ./Resources/Server/libexec/refract/biber/perl/bin/perl ]; then
+        sign "$f" --identifier "$BUNDLE_ID.$(basename "$f")" --entitlements "$ENTITLEMENTS"
+      else
+        sign "$f" --identifier "$BUNDLE_ID.$(basename "$f")"
+      fi ;;
   esac
 done
 # Sparkle, signed as its documentation asks for a Developer ID: inside out, one at a time, with the

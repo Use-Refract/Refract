@@ -234,6 +234,9 @@ jobs:
           "$L/tectonic" --version
           "$L/rg" --version
           "$L/synctex" help 2>&1 | grep -q SyncTeX   # exits non-zero on some builds, so check its banner
+          # biber's Perl loads its modules under the hardened runtime: after signing, biber must still
+          # run and a biblatex document must compile with the app's own Tectonic (macos/smoke-biber.sh).
+          macos/smoke-biber.sh check/Refract.app
           check/Refract.app/Contents/Resources/Server/bin/refract version
 
       # The disk image people download (#128): the app, a link to Applications, a designed window.
