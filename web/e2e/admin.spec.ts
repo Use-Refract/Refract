@@ -129,7 +129,7 @@ test('the list shows each account state and only offers what applies', async ({ 
   await expect(row(locked.email)).toContainText('Locked')
   await expect(row(unconfirmed.email)).toContainText('Unconfirmed email')
   await expect(row(nopass.email)).toContainText('No password')
-  await expect(row(member.email)).toContainText('Never active')
+  await expect(row(member.email)).toContainText('No recorded activity')
   await expect(row(admin.email)).toContainText('Active 1 minute ago')
   await expect(page.getByRole('searchbox', { name: 'Filter accounts' })).toHaveCount(0)
 
@@ -169,11 +169,15 @@ test('the list shows each account state and only offers what applies', async ({ 
   await expect(page.getByRole('menuitem')).toHaveText(['Change email', 'Sign out everywhere', 'Delete account'])
 })
 
-test('without locked accounts there is no lockout action, and a long list can be filtered', async ({ page }) => {
+test('without locked accounts the global lockout action stays available, and a long list can be filtered', async ({
+  page,
+}) => {
   const many = Array.from({ length: 10 }, (_, i) => ({ ...member, id: `m${i}`, email: `person${i}@lab.example` }))
   await mockAdmin(page, [admin, ...many])
   await openAdmin(page)
-  await expect(page.getByRole('button', { name: /^Clear lockouts/ })).toHaveCount(0)
+  // An address can be locked out with no account locked, so the action is always there.
+  await expect(page.getByRole('button', { name: 'Clear all lockouts', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Clear lockouts \(/ })).toHaveCount(0)
   await page.getByRole('searchbox', { name: 'Filter accounts' }).fill('person3')
   await expect(page.getByRole('button', { name: /^person/ })).toHaveCount(1)
   await page.getByRole('searchbox', { name: 'Filter accounts' }).fill('nobody')
@@ -193,6 +197,49 @@ test('the usage period can be changed', async ({ page }) => {
   await expect(page.getByText('Total', { exact: true })).toHaveCount(0)
   await page.getByRole('tab', { name: 'All time', exact: true }).click()
   await expect.poll(() => sinces.at(-1)).toBe('0')
+})
+
+test('a failed period change shows an error with retry, never the old figures as the new period', async ({ page }) => {
+  await mockAdmin(page, [admin])
+  let fail = true
+  await page.route('**/api/admin/accounts/report?*', async (route) => {
+    const since = new URL(route.request().url()).searchParams.get('since')
+    if (since === '0' && fail) return route.fulfill({ status: 500, json: { error: 'boom' } })
+    if (since === '0') await new Promise((r) => setTimeout(r, 400))
+    const tokens = since === '0' ? 900 : 10
+    return route.fulfill({ json: { projects: [], models: [{ model: 'm1', input_tokens: tokens, output_tokens: 5 }] } })
+  })
+  await openAdmin(page)
+  await expect(page.getByText('15 tokens').first()).toBeVisible()
+  await page.getByRole('tab', { name: 'All time', exact: true }).click()
+  await expect(page.getByRole('tab', { name: 'All time', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('alert').filter({ hasText: 'Could not load account usage and storage.' })).toBeVisible()
+  await expect(page.getByText('15 tokens')).toHaveCount(0)
+  fail = false
+  await page.getByRole('button', { name: 'Retry', exact: true }).click()
+  await expect(page.locator('dl[aria-busy="true"]')).toBeVisible()
+  await expect(page.getByText('905 tokens')).toBeVisible()
+  await expect(page.getByRole('alert').filter({ hasText: 'Could not load account usage' })).toHaveCount(0)
+})
+
+test('the state filter clears itself when its last account leaves the state', async ({ page }) => {
+  const locked = { ...member, id: 'locked', email: 'locked@example.com', locked: true }
+  let accounts = [admin, locked, member]
+  await mockAdmin(page, [], () => {
+    accounts = [admin, { ...locked, locked: false }, member]
+    return {}
+  })
+  await page.route('**/api/admin/accounts', (route) =>
+    route.request().method() === 'GET' ? route.fulfill({ json: accounts }) : route.fallback(),
+  )
+  await openAdmin(page)
+  await page.getByRole('button', { name: '1 locked', exact: true }).click()
+  await expect(page.getByText('1 account', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Clear lockouts (1)', exact: true }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Clear all lockouts', exact: true }).click()
+  await expect(page.getByRole('button', { name: '1 locked', exact: true })).toHaveCount(0)
+  await expect(page.getByText('3 accounts', { exact: true })).toBeVisible()
+  await expect(page.getByText('No account matches.')).toHaveCount(0)
 })
 
 test('on a narrow screen the list and the account are two views', async ({ page }) => {

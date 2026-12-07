@@ -54,7 +54,7 @@ export default {
   'Clear lockouts ({count})': 'Quitar bloqueos ({count})',
   'Filter accounts': 'Filtrar cuentas',
   'No account matches.': 'Ninguna cuenta coincide.',
-  'Never active': 'Sin actividad',
+  'No recorded activity': 'Sin actividad registrada',
   'Created {date}': 'Creada el {date}',
   'Active {when}': 'Activa {when}',
   '(in trash)': '(en la papelera)',

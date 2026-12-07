@@ -106,7 +106,12 @@ export default function Admin() {
   const locked = counts.locked
   const needsAttention = counts.locked + counts.unconfirmed + counts.nopassword > 0
   const needle = query.trim().toLowerCase()
-  const shown = sorted.filter((a) => a.email.includes(needle) && (!stateFilter || inState(a, stateFilter)))
+  // A filter whose last account left the state (a lockout cleared) no longer applies.
+  const activeFilter = stateFilter && counts[stateFilter] > 0 ? stateFilter : null
+  useEffect(() => {
+    if (stateFilter && !activeFilter) setStateFilter(null)
+  }, [stateFilter, activeFilter])
+  const shown = sorted.filter((a) => a.email.includes(needle) && (!activeFilter || inState(a, activeFilter)))
   const lastAdmin = account?.is_admin && accounts?.filter((a) => a.is_admin).length === 1
   const showDetail = detailOpen && !!account
 
@@ -177,9 +182,19 @@ export default function Admin() {
             <header className={cn('flex flex-wrap items-center justify-between gap-4', showDetail && 'max-md:hidden')}>
               <h1 className="text-2xl font-semibold tracking-tight">{t('Account administration')}</h1>
               {accounts && (
-                <Button variant="outline" className="max-md:h-11" onClick={() => setAction({ kind: 'add' })}>
-                  {t('Add account')}
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {/* Lockouts also cover network addresses, which no account row shows: always available. */}
+                  <Button
+                    variant={locked > 0 ? 'outline' : 'ghost'}
+                    className="max-md:h-11"
+                    onClick={() => setAction({ kind: 'unlock_all' })}
+                  >
+                    {locked > 0 ? t('Clear lockouts ({count})', { count: locked }) : t('Clear all lockouts')}
+                  </Button>
+                  <Button variant="outline" className="max-md:h-11" onClick={() => setAction({ kind: 'add' })}>
+                    {t('Add account')}
+                  </Button>
+                </div>
               )}
             </header>
             {!accounts ? (
@@ -204,23 +219,13 @@ export default function Admin() {
                             size="xs"
                             variant="ghost"
                             className={cn('max-md:h-11 max-md:px-3', filterTints[k])}
-                            aria-pressed={stateFilter === k}
-                            onClick={() => setStateFilter(stateFilter === k ? null : k)}
+                            aria-pressed={activeFilter === k}
+                            onClick={() => setStateFilter(activeFilter === k ? null : k)}
                           >
                             {stateLabels[k](counts[k])}
                           </Button>
                         ))}
                     </div>
-                    {locked > 0 && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="max-md:h-11"
-                        onClick={() => setAction({ kind: 'unlock_all' })}
-                      >
-                        {t('Clear lockouts ({count})', { count: locked })}
-                      </Button>
-                    )}
                   </div>
                 )}
                 <div className="grid items-start gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
@@ -369,7 +374,9 @@ export default function Admin() {
 const leftHeader = 'place-items-start text-left'
 
 function lastActive(a: Account, now: number) {
-  return a.last_seen_at ? t('Active {when}', { when: relativeTime(a.last_seen_at, now, lang) }) : t('Never active')
+  return a.last_seen_at
+    ? t('Active {when}', { when: relativeTime(a.last_seen_at, now, lang) })
+    : t('No recorded activity')
 }
 
 function createdOn(a: Account, now: number) {
@@ -405,27 +412,42 @@ const periods: { value: UsagePeriod; label: () => string }[] = [
 
 function AccountReport({ id }: { id: string }) {
   const [report, setReport] = useState<Report | null>(null)
+  // The period the figures on screen belong to; they are stale while it differs from `period`.
+  const [shownPeriod, setShownPeriod] = useState<UsagePeriod>('month')
   const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const [period, setPeriod] = useState<UsagePeriod>('month')
+  const loading = !failed && shownPeriod !== period
   useEffect(() => {
     const controller = new AbortController()
     const query = new URLSearchParams({ id, since: String(periodStart(period, new Date())) })
+    setFailed(false)
     api<Report>(`${accountsURL}/report?${query}`, { signal: controller.signal }).then(
       (r) => {
         setReport(r)
-        setFailed(false)
+        setShownPeriod(period)
       },
       () => {
         if (!controller.signal.aborted) setFailed(true)
       },
     )
     return () => controller.abort()
-  }, [id, period])
+  }, [id, period, attempt])
 
+  const retry = (
+    <Button size="sm" variant="outline" className="max-md:h-11" onClick={() => setAttempt(attempt + 1)}>
+      {t('Retry')}
+    </Button>
+  )
   if (!report) {
-    return (
-      <p role={failed ? 'alert' : 'status'} className="text-sm text-muted-foreground">
-        {failed ? t('Could not load account usage and storage.') : t('Loading…')}
+    return failed ? (
+      <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+        {t('Could not load account usage and storage.')}
+        {retry}
+      </div>
+    ) : (
+      <p role="status" className="text-sm text-muted-foreground">
+        {t('Loading…')}
       </p>
     )
   }
@@ -449,8 +471,13 @@ function AccountReport({ id }: { id: string }) {
             optionClassName="max-md:min-h-11"
           />
         </div>
-        {report.models.length ? (
-          <dl className="divide-y text-sm">
+        {failed ? (
+          <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+            {t('Could not load account usage and storage.')}
+            {retry}
+          </div>
+        ) : report.models.length ? (
+          <dl aria-busy={loading} className={cn('divide-y text-sm transition-opacity', loading && 'opacity-50')}>
             {report.models.map((u) => (
               <div key={u.model} className="flex justify-between gap-3 py-2">
                 <dt className="break-all">{u.model}</dt>
@@ -465,7 +492,9 @@ function AccountReport({ id }: { id: string }) {
             )}
           </dl>
         ) : (
-          <p className="text-sm text-muted-foreground">{t('No AI requests in this period.')}</p>
+          <p aria-busy={loading} className={cn('text-sm text-muted-foreground', loading && 'opacity-50')}>
+            {t('No AI requests in this period.')}
+          </p>
         )}
       </section>
       <section className="space-y-2">
