@@ -2,7 +2,7 @@
 # everything downloaded. Plain KEY=VALUE lines (no quoting, no spaces), so it is
 # read by `. packaging/tools.lock` in shell and by scripts/test_packaging.py.
 # Read by: scripts/install-tex-tools.sh, scripts/build-tex-seed.sh, scripts/build-tools.sh, scripts/build-synctex.sh,
-# scripts/build-git-macos.sh, the Dockerfile and the release workflow.
+# scripts/build-git-macos.sh, scripts/build-biber.sh, the Dockerfile and the release workflow.
 # Every hash below comes from the upstream release page or file, not from a
 # local guess. To bump a tool: change its version and hashes here, nothing else.
 # Keys: <TOOL>_SHA256_<os>_<arch> (os: darwin linux windows; arch: amd64 arm64).
@@ -49,6 +49,18 @@ MINGIT_SHA256_windows_arm64=96571e442e90523a90e5fd8661b4c4e43bc192910f3c6db93881
 # llvm-mingw (Linux x86_64 host): cross compiler for the Windows synctex only; not shipped.
 LLVM_MINGW_TAG=20261117
 LLVM_MINGW_SHA256_linux_amd64=e7a15a49a2ea95e9f3d8a9d0cfabe5052a4b10fb4777cc54de5a8c27b64bb701
+
+# biber (optional, for biblatex's backend=biber): 2.17 exactly, because the pinned TeX bundle
+# has biblatex 3.17, which checks the .bcf format version. Built from the source tag (it is
+# not on CPAN under that name) with packaging/biber/*.patch, on a relocatable Perl built from
+# the official source (scripts/build-biber.sh). The Perl hash is the one cpan.org publishes
+# in perl-<version>.tar.xz.sha256.txt. Tectonic runs a program called tectonic-biber.
+# Gap: the CPAN modules biber needs are fetched at their latest version from
+# cpan.metacpan.org, not pinned one by one (a cpanfile.snapshot is planned).
+BIBER_VERSION=2.17
+BIBER_SOURCE_SHA256=1ee7efdd8343e982046f2301c1b0dcf09e1f9a997ac86ed1018dcb41d04c9e88
+PERL_VERSION=5.40.5
+PERL_SOURCE_SHA256=1fe6f825b487d26c35aa51a35f52fe494d4cfc77b8051f8b1ee3391bf0289bc6
 
 # TeX bundle: the pinned direct URL Tectonic compiles with, and the digest it must
 # report (the Dockerfile, ci.yml and packaging/server/prepare-bundle.sh repeat the

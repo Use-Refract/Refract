@@ -1,5 +1,5 @@
 // Package tools finds the external programs Refract runs: tectonic, synctex,
-// rg and git.
+// rg and git, and the optional biber.
 //
 // Each is looked up, in this order, in:
 //
@@ -17,6 +17,12 @@
 // own folder is trusted as it is: install Refract where only administrators can
 // write.
 //
+// biber is optional and special: Tectonic 0.17 runs a program named
+// tectonic-biber found on its PATH, and the bundled biblatex (3.17) needs
+// biber 2.17 exactly, so a plain `biber` on the PATH is never used. Find("biber")
+// looks for tectonic-biber (REFRACT_BIBER_BIN names one), and BiberDir is the
+// folder to put on Tectonic's PATH.
+//
 // Callers always run the absolute path Find returns. A bundled Git lives in its
 // own tree (see below) and is told, through GitEnv, to use only that tree's
 // helpers and templates, never the system's.
@@ -27,6 +33,7 @@
 //	git/bin/git                           the git executable (macOS, Linux)
 //	git/libexec/git-core/                 Git's helpers (GIT_EXEC_PATH)
 //	git/share/git-core/templates/         optional; Git's init templates (GIT_TEMPLATE_DIR)
+//	biber/tectonic-biber                  optional; a script that runs the Perl tree in biber/perl/
 //
 // On Windows git/ is an unmodified MinGit tree: git/cmd/git.exe is run, and it
 // finds its helpers and templates under git/ucrt64/ by itself.
@@ -39,12 +46,20 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 )
 
 // Names of the tools, in the order they are reported.
 var Names = []string{"git", "tectonic", "synctex", "rg"}
+
+// Optional are the tools Refract works without: they are logged, but not
+// reported as missing to the web app.
+var Optional = []string{"biber"}
+
+// BiberBinary is the name Tectonic looks for on its PATH.
+const BiberBinary = "tectonic-biber"
 
 // Where a tool was found.
 const (
@@ -118,6 +133,9 @@ func Resource(name string) string {
 
 // bundled is where name lives inside Dir().
 func bundled(dir, name string) string {
+	if name == "biber" {
+		return filepath.Join(dir, "biber", exeName(BiberBinary))
+	}
 	if name == "git" {
 		if goos == "windows" {
 			return filepath.Join(dir, "git", "cmd", "git.exe")
@@ -176,6 +194,9 @@ func Find(name string) Tool {
 			if name == "git" && goos != "windows" {
 				why = gitTreeUnsafe(dir)
 			}
+			if name == "biber" {
+				why = treeUnsafe(filepath.Join(dir, "biber"))
+			}
 			if why == "" {
 				t.Path, t.Source = filepath.Clean(p), SourceBundled
 				return t
@@ -185,12 +206,26 @@ func Find(name string) Tool {
 			}
 		}
 	}
-	if p, err := exec.LookPath(name); err == nil {
+	lookup := name
+	if name == "biber" {
+		lookup = BiberBinary // never a plain biber: its version must match biblatex
+	}
+	if p, err := exec.LookPath(lookup); err == nil {
 		if abs, err := filepath.Abs(p); err == nil {
 			t.Path, t.Source = abs, SourcePath
 		}
 	}
 	return t
+}
+
+// BiberDir is the folder holding the tectonic-biber Find("biber") returns, to
+// put first on Tectonic's PATH, or "" when biber isn't available. A bundled
+// biber's whole folder (Perl included) must be readable by Tectonic.
+func BiberDir() string {
+	if t := Find("biber"); t.Found() {
+		return filepath.Dir(t.Path)
+	}
+	return ""
 }
 
 // Path returns the absolute path of a tool, or an error when it is missing.
@@ -214,20 +249,23 @@ func Resolve(name, override string) (string, error) {
 	return filepath.Abs(p)
 }
 
-// All looks every tool up.
+// All looks every tool up, the optional ones last.
 func All() []Tool {
-	out := make([]Tool, len(Names))
-	for i, n := range Names {
-		out[i] = Find(n)
+	var out []Tool
+	for _, n := range append(slices.Clone(Names), Optional...) {
+		out = append(out, Find(n))
 	}
 	return out
 }
 
-// Missing lists the names of the tools that weren't found.
+// IsOptional reports whether Refract works without the tool.
+func IsOptional(name string) bool { return slices.Contains(Optional, name) }
+
+// Missing lists the names of the required tools that weren't found.
 func Missing() []string {
 	var out []string
 	for _, t := range All() {
-		if !t.Found() {
+		if !t.Found() && !IsOptional(t.Name) {
 			out = append(out, t.Name)
 		}
 	}
@@ -272,6 +310,7 @@ var Features = map[string]string{
 	"tectonic": "compiling",
 	"synctex":  "source and PDF jumps",
 	"rg":       "the assistant's search",
+	"biber":    "biblatex with backend=biber",
 }
 
 // Hint tells what to do about a missing tool, for the log.
@@ -283,6 +322,8 @@ func Hint(name string) string {
 		return "the Refract installation is incomplete: reinstall Refract, or install Git for Windows and restart; REFRACT_GIT_BIN names another git"
 	case name == "git":
 		return "install git with the system's package manager (for example apt install git), or set REFRACT_GIT_BIN"
+	case name == "biber":
+		return "this installation lacks biber: reinstall Refract, or set " + EnvVar(name) + " to a tectonic-biber 2.17 executable (a plain biber is not used: its version must match the TeX bundle's biblatex)"
 	default:
 		return "install it, or set " + EnvVar(name)
 	}

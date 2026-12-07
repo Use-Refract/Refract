@@ -51,9 +51,27 @@ type Tectonic struct {
 	Fonts    *fonts.Resolver // optional automatic family resolution; shared across builds
 	Sandbox  *Sandbox        // run tectonic inside it; nil = run it directly
 	Seed     *Seed           // already applied to CacheDir; restored when the cache is emptied
+	// BiberDir holds the tectonic-biber Tectonic runs for biblatex (tools.BiberDir);
+	// empty = none. Only this folder is put first on Tectonic's PATH, and the
+	// folder holds everything biber needs, so it can be mounted read-only alone.
+	// Windows will also need a writable PAR_GLOBAL_TEMP for the PAR-packed biber
+	// (set here and in the sandbox); macOS and Linux run an unpacked Perl tree.
+	BiberDir string
 }
 
 const maxOutput = 1 << 20
+
+// biberPath puts the biber folder first on path, so Tectonic runs our
+// tectonic-biber and nothing else from it.
+func biberPath(biberDir, path string) string {
+	if biberDir == "" {
+		return path
+	}
+	if path == "" {
+		return biberDir
+	}
+	return biberDir + string(os.PathListSeparator) + path
+}
 
 func (t *Tectonic) Compile(ctx context.Context, projectDir, mainFile string) (*Result, error) {
 	// tectonic runs in the main file's folder: a relative --outdir would point elsewhere.
@@ -122,6 +140,7 @@ func (t *Tectonic) Compile(ctx context.Context, projectDir, mainFile string) (*R
 		cmd, err = t.Sandbox.command(procCtx, sandboxJob{
 			Tectonic: bin, Args: args, Bundle: t.Bundle, Cache: t.CacheDir,
 			Project: projectDir, OutDir: outDir, Out: sandboxDir(out), WorkDir: workDir, Timeout: t.Timeout,
+			BiberDir: t.BiberDir,
 		})
 		if err != nil {
 			return nil, err
@@ -131,7 +150,7 @@ func (t *Tectonic) Compile(ctx context.Context, projectDir, mainFile string) (*R
 		cmd.Dir = workDir
 		// A minimal environment: the document must not be able to \input
 		// /proc/self/environ and read secrets like REFRACT_SECRET_KEY.
-		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME")}
+		cmd.Env = []string{"PATH=" + biberPath(t.BiberDir, os.Getenv("PATH")), "HOME=" + os.Getenv("HOME")}
 		if t.CacheDir != "" {
 			cmd.Env = append(cmd.Env, "TECTONIC_CACHE_DIR="+t.CacheDir)
 		}

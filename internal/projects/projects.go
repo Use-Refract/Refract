@@ -60,6 +60,10 @@ type Service struct {
 	// addresses only, and git connects to the address that was checked.
 	PublicRemotes bool
 
+	// Biber says this installation can run biber (tools.BiberDir() != ""); the
+	// portability check warns about biblatex only when it can't.
+	Biber bool
+
 	// Now is the clock for the trash (tests set it); nil means time.Now.
 	Now func() time.Time
 	// HoldTurns keeps new assistant turns off a project until release is called
@@ -179,7 +183,7 @@ func (s *Service) createWith(ctx context.Context, name string, fill func(dir str
 	if opts.mainFile != nil {
 		main, candidates = *opts.mainFile, nil
 	}
-	warnings, err := Check(tmp)
+	warnings, err := Check(tmp, s.Biber)
 	if err != nil {
 		return nil, err
 	}
@@ -254,7 +258,7 @@ func (s *Service) Check(ctx context.Context, id string) ([]Warning, error) {
 	if _, err := s.Get(ctx, id); err != nil {
 		return nil, err
 	}
-	w, err := Check(s.Path(id))
+	w, err := Check(s.Path(id), s.Biber)
 	if w == nil {
 		w = []Warning{}
 	}

@@ -57,6 +57,7 @@ type sandboxJob struct {
 	Out      *os.File // OutDir, opened and checked: the handle is mounted, not the path, so a symlink swapped in later changes nothing
 	WorkDir  string
 	Timeout  time.Duration // the compile's wall-clock limit; sets the CPU limit
+	BiberDir string        // folder with tectonic-biber and its Perl tree; "" = none
 }
 
 // prepare resolves, once, the programs and the root-level symlinks the
@@ -128,14 +129,21 @@ func (s *Sandbox) command(ctx context.Context, j sandboxJob) (*exec.Cmd, error) 
 	}
 
 	args := slices.Clone(s.base)
+	sandboxPath := "/usr/bin:/bin"
 	// --tmpfs /tmp comes first: a project under /tmp is mounted on top of it.
 	args = append(args, "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
-		"--ro-bind", s.tectonicPath, s.tectonicPath,
+		"--ro-bind", s.tectonicPath, s.tectonicPath)
+	if j.BiberDir != "" {
+		// Read-only and whole: the wrapper and its Perl tree live together.
+		args = append(args, "--ro-bind", j.BiberDir, j.BiberDir)
+		sandboxPath = j.BiberDir + ":" + sandboxPath
+	}
+	args = append(args,
 		"--ro-bind", j.Bundle, j.Bundle,
 		"--ro-bind", j.Cache, j.Cache,
 		"--ro-bind", j.Project, j.Project,
 		"--bind-fd", "3", j.OutDir, // cmd.ExtraFiles[0]; bwrap closes it once mounted
-		"--setenv", "PATH", "/usr/bin:/bin", "--setenv", "HOME", "/tmp", "--setenv", "TECTONIC_CACHE_DIR", j.Cache,
+		"--setenv", "PATH", sandboxPath, "--setenv", "HOME", "/tmp", "--setenv", "TECTONIC_CACHE_DIR", j.Cache,
 		"--chdir", j.WorkDir,
 		// The limits are applied inside: RLIMIT_NPROC counts every thread of the
 		// user, so around bwrap a busy server would fail to start it.

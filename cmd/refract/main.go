@@ -33,6 +33,7 @@ import (
 	"github.com/ponytojas/Refract/internal/providers"
 	"github.com/ponytojas/Refract/internal/siwc"
 	"github.com/ponytojas/Refract/internal/store"
+	"github.com/ponytojas/Refract/internal/tools"
 	"github.com/ponytojas/Refract/internal/usage"
 	"github.com/ponytojas/Refract/internal/users"
 	"github.com/ponytojas/Refract/web"
@@ -305,7 +306,7 @@ func run(ctx context.Context, opts runOptions) error {
 	}
 
 	pa := &projectsAPI{
-		svc: &projects.Service{DB: db, Dir: filepath.Join(dataDir, "projects"), Limits: projects.DefaultLimits, Key: key, PublicRemotes: publicOnly},
+		svc: &projects.Service{DB: db, Dir: filepath.Join(dataDir, "projects"), Limits: projects.DefaultLimits, Key: key, PublicRemotes: publicOnly, Biber: tools.BiberDir() != ""},
 		tmp: filepath.Join(dataDir, "tmp"),
 	}
 	exports := newAccountExports(ctx, pa.svc, pa.tmp)
@@ -325,6 +326,7 @@ func run(ctx context.Context, opts runOptions) error {
 		Seed:     tex.seed,
 		Timeout:  cfg.timeout,
 		Fonts:    fontResolver,
+		BiberDir: tools.BiberDir(),
 	}
 	if cfg.sandbox == "bwrap" {
 		tectonic.Sandbox = &compile.Sandbox{}

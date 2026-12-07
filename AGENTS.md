@@ -66,6 +66,7 @@ Check each tool and install what's missing. Versions are those the project build
 | ripgrep | `rg --version` | The assistant's search tool. macOS: `brew install ripgrep`; Debian/Ubuntu: `apt install ripgrep`. |
 | Tectonic | `tectonic --version` | Compiles LaTeX. macOS: `brew install tectonic`; elsewhere see <https://tectonic-typesetting.github.io/book/latest/installation/>. |
 | synctex | `synctex help` | Optional: without it, only jumping between source and PDF fails. It comes with TeX Live and MacTeX; otherwise build it as the `synctex` stage of the [Dockerfile](Dockerfile) does (drop `-static` on macOS). |
+| biber 2.17 | `REFRACT_BIBER_BIN=… make dev` | Optional, for `biblatex` with `backend=biber`. It must be 2.17 (the TeX bundle's biblatex 3.17 refuses other versions) and named `tectonic-biber`, which Tectonic runs from its `PATH`. A plain `biber` is never used. Build one with `scripts/build-biber.sh <dir>` (macOS and Linux; takes several minutes, needs `cpanm`) and point `REFRACT_BIBER_BIN` at `<dir>/biber/tectonic-biber`. |
 | Google Chrome | | Only for `make e2e`. |
 | Playwright WebKit | | Only for `make e2e BROWSER=webkit` or `all`: `cd web && npx playwright install webkit`. |
 
@@ -132,6 +133,7 @@ Then start the container from the published image (`ghcr.io/use-refract/refract:
 | The first compile is slow or fails offline | Tectonic downloads packages on first use (internet once per package) unless the TeX seed is in use. `refract local` copies it from `tex-seed/` next to the tools into `<data folder>/tectonic-cache` and logs `TeX seed ready` (or why not: `REFRACT_TEX_SEED=none`, another `REFRACT_TECTONIC_BUNDLE`, `REFRACT_SANDBOX=bwrap`, or a tools folder others can write to). From source (`make dev`) there is no seed: build one with `scripts/build-tex-seed.sh` and point `REFRACT_TEX_SEED` at its `tex-seed/`, or compile once online. The bare server never uses the seed. |
 | Compiling fails with `executable file not found` for `tectonic` | Tectonic isn't installed, or isn't on the server's `PATH`. |
 | Jumping between source and PDF does nothing | `synctex` is missing (see Prerequisites). |
+| A `biblatex` document warns that this installation does not include biber, or its citations stay `undefined` | biber is optional and isn't bundled in a source build. Use `backend=bibtex`, or build one (`scripts/build-biber.sh`) and set `REFRACT_BIBER_BIN` to its `tectonic-biber`. A system `biber` is not used: its version rarely matches biblatex 3.17. |
 | The app says some tools are missing | Refract looks for `tectonic`, `synctex`, `rg` and `git` in `REFRACT_<NAME>_BIN`, then the bundled `../libexec/refract/` folder, then the `PATH` (README, *Where Refract finds its tools*). The startup log shows what it found; install the missing tool or set its variable. |
 | The assistant answers "No AI connected" | Connect ChatGPT or add an API provider in **Settings → Assistant**. |
 | The assistant's answer arrives all at once behind a proxy | The proxy buffers responses: turn buffering off (README, *Behind a reverse proxy*). |
