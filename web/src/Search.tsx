@@ -108,7 +108,7 @@ export default function Search({
             aria-label={t('Search in project')}
             aria-controls="search-results"
             aria-activedescendant={active >= 0 ? `search-item-${active}` : undefined}
-            aria-invalid={result.error ? true : undefined}
+            aria-invalid={result.error && !result.timeout ? true : undefined}
             aria-describedby="search-status"
             autoComplete="off"
             autoCorrect="off"
@@ -145,7 +145,11 @@ export default function Search({
           role="status"
           className={cn('mt-1.5 min-h-4 px-1 text-xs', result.error ? 'text-destructive' : 'text-muted-foreground')}
         >
-          {result.error ? `${t('Invalid regular expression')}: ${result.error}` : summary}
+          {result.timeout
+            ? `${result.error}${options.regex ? ` ${t('Try a simpler regular expression.')}` : ''}`
+            : result.error
+              ? `${t('Invalid regular expression')}: ${result.error}`
+              : summary}
           {status.loading && (
             <span className="tabular-nums">
               {summary ? ' · ' : ''}

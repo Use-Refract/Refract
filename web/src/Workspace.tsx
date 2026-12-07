@@ -1011,6 +1011,7 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
         forget([target(f)])
         await writeFile(id, target(f), f)
       }
+      searchInvalidate(list.map(target))
       await loadFiles()
       toast.success(
         list.length === 1
