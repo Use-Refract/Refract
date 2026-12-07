@@ -59,3 +59,10 @@ test('the admin action dialog asks for the administrator password', async ({ pag
   await dialog.getByRole('button', { name: 'Reset password', exact: true }).click()
   await expect(dialog.getByRole('heading', { name: 'Generated password' })).toBeVisible()
 })
+
+test('an administrator gets the admin page code before opening it', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('refract-prefs', JSON.stringify({ language: 'en' })))
+  const adminCode = page.waitForResponse((r) => /\/assets\/Admin-[^/]+\.js$/.test(r.url()))
+  await page.goto('/')
+  expect((await adminCode).ok()).toBe(true)
+})
