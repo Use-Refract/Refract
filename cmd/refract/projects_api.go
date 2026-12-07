@@ -143,15 +143,27 @@ func (a *projectsAPI) readFile(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "sandbox")
 	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("ETag", projects.ETag(b))
 	w.Write(b)
 }
 
 func (a *projectsAPI) writeFile(w http.ResponseWriter, r *http.Request) {
 	body := http.MaxBytesReader(w, r.Body, projects.MaxFileSize)
-	if err := a.svc.WriteFile(r.Context(), r.PathValue("id"), r.URL.Query().Get("path"), body); err != nil {
+	cond := projects.WriteCond{IfMatch: r.Header.Get("If-Match"), IfNoneMatch: strings.TrimSpace(r.Header.Get("If-None-Match")) == "*"}
+	etag, err := a.svc.WriteFileIf(r.Context(), r.PathValue("id"), r.URL.Query().Get("path"), body, cond)
+	var changed *projects.ErrFileChanged
+	if errors.As(err, &changed) {
+		w.Header().Set("ETag", changed.ETag)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusConflict)
+		json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"kind": "file_changed", "message": err.Error()}, "etag": changed.ETag})
+		return
+	}
+	if err != nil {
 		projectError(w, err)
 		return
 	}
+	w.Header().Set("ETag", etag)
 	w.WriteHeader(http.StatusNoContent)
 }
 

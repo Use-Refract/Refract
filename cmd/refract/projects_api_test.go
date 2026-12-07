@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -152,5 +153,136 @@ func TestTrashRefusedWhileTurnRuns(t *testing.T) {
 	}
 	if call("ana", "GET", "/api/projects/"+p.ID).Code != http.StatusOK {
 		t.Error("a refused trash changed the project")
+	}
+}
+
+func TestFileETagAndConditionalWrites(t *testing.T) {
+	dir := t.TempDir()
+	db, err := store.Open(filepath.Join(dir, "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	svc := &projects.Service{DB: db, Dir: filepath.Join(dir, "projects"), Limits: projects.DefaultLimits}
+	mux := http.NewServeMux()
+	(&projectsAPI{svc: svc}).routes(&router{mux: mux, acc: &access.Checker{DB: db}})
+	ctx := auth.WithUser(context.Background(), auth.User{ID: "ana"})
+	p, err := svc.Create(ctx, "Paper")
+	if err != nil {
+		t.Fatal(err)
+	}
+	do := func(method, path, body string, hdr map[string]string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/api/projects/"+p.ID+"/file?path="+path, strings.NewReader(body)).WithContext(ctx)
+		for k, v := range hdr {
+			r.Header.Set(k, v)
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		return w
+	}
+	read := func(path string) string { b, _, _ := svc.ReadFile(ctx, p.ID, path); return string(b) }
+
+	// Without If-Match a write behaves as before, and says the new ETag.
+	w := do("PUT", "a.tex", "one", nil)
+	if w.Code != http.StatusNoContent || w.Header().Get("ETag") != projects.ETag([]byte("one")) {
+		t.Fatalf("plain PUT: %d etag %q", w.Code, w.Header().Get("ETag"))
+	}
+	// GET returns the strong ETag of the bytes; HEAD the same without a body.
+	for _, m := range []string{"GET", "HEAD"} {
+		w = do(m, "a.tex", "", nil)
+		if w.Header().Get("ETag") != projects.ETag([]byte("one")) || !strings.HasPrefix(w.Header().Get("ETag"), `"`) {
+			t.Fatalf("%s etag %q", m, w.Header().Get("ETag"))
+		}
+	}
+	etag1 := projects.ETag([]byte("one"))
+
+	// Matching If-Match writes and returns the new ETag.
+	w = do("PUT", "a.tex", "two", map[string]string{"If-Match": etag1})
+	if w.Code != http.StatusNoContent || w.Header().Get("ETag") != projects.ETag([]byte("two")) || read("a.tex") != "two" {
+		t.Fatalf("matching PUT: %d %q", w.Code, read("a.tex"))
+	}
+	// A stale If-Match is a 409 with the current ETag, and nothing is written.
+	w = do("PUT", "a.tex", "three", map[string]string{"If-Match": etag1})
+	var out struct {
+		Error struct{ Kind string }
+		ETag  string
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if w.Code != http.StatusConflict || out.Error.Kind != "file_changed" || out.ETag != projects.ETag([]byte("two")) || read("a.tex") != "two" {
+		t.Fatalf("stale PUT: %d %s file %q", w.Code, w.Body, read("a.tex"))
+	}
+	// If-Match on a file that doesn't exist is a conflict too.
+	if w = do("PUT", "gone.tex", "x", map[string]string{"If-Match": etag1}); w.Code != http.StatusConflict {
+		t.Fatalf("If-Match on missing file: %d", w.Code)
+	}
+	// If-None-Match: * creates, and refuses when the file exists.
+	if w = do("PUT", "new.tex", "n", map[string]string{"If-None-Match": "*"}); w.Code != http.StatusNoContent {
+		t.Fatalf("create-only: %d", w.Code)
+	}
+	if w = do("PUT", "new.tex", "again", map[string]string{"If-None-Match": "*"}); w.Code != http.StatusConflict || read("new.tex") != "n" {
+		t.Fatalf("create-only over existing: %d %q", w.Code, read("new.tex"))
+	}
+	// A refused conditional save in a folder that no longer exists doesn't recreate it.
+	if w = do("PUT", "gone/dir/f.tex", "x", map[string]string{"If-Match": etag1}); w.Code != http.StatusConflict {
+		t.Fatalf("stale save in a deleted folder: %d", w.Code)
+	}
+	if _, err := os.Stat(filepath.Join(svc.Path(p.ID), "gone")); !os.IsNotExist(err) {
+		t.Fatalf("refused save recreated the folder: %v", err)
+	}
+	// The same save as a create makes the folders.
+	if w = do("PUT", "gone/dir/f.tex", "x", map[string]string{"If-None-Match": "*"}); w.Code != http.StatusNoContent || read("gone/dir/f.tex") != "x" {
+		t.Fatalf("create in new folders: %d", w.Code)
+	}
+}
+
+// Two writers holding the same ETag: exactly one passes.
+func TestConcurrentConditionalWrites(t *testing.T) {
+	dir := t.TempDir()
+	db, err := store.Open(filepath.Join(dir, "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	svc := &projects.Service{DB: db, Dir: filepath.Join(dir, "projects"), Limits: projects.DefaultLimits}
+	ctx := auth.WithUser(context.Background(), auth.User{ID: "ana"})
+	p, err := svc.Create(ctx, "Paper")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.WriteFile(ctx, p.ID, "a.tex", strings.NewReader("base")); err != nil {
+		t.Fatal(err)
+	}
+	base := projects.ETag([]byte("base"))
+	for round := 0; round < 20; round++ {
+		start := make(chan struct{})
+		results := make(chan error, 8)
+		for i := 0; i < 8; i++ {
+			go func() {
+				<-start
+				_, err := svc.WriteFileIf(ctx, p.ID, "a.tex", strings.NewReader("w"+strings.Repeat("x", i)), projects.WriteCond{IfMatch: base})
+				results <- err
+			}()
+		}
+		close(start)
+		ok, changed := 0, 0
+		for i := 0; i < 8; i++ {
+			var c *projects.ErrFileChanged
+			switch err := <-results; {
+			case err == nil:
+				ok++
+			case errors.As(err, &c):
+				changed++
+			default:
+				t.Fatal(err)
+			}
+		}
+		if ok != 1 || changed != 7 {
+			t.Fatalf("round %d: %d passed, %d refused", round, ok, changed)
+		}
+		if err := svc.WriteFile(ctx, p.ID, "a.tex", strings.NewReader("base")); err != nil { // reset
+			t.Fatal(err)
+		}
 	}
 }

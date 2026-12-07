@@ -41,6 +41,8 @@ import {
   api,
   download,
   errorText,
+  fileETag,
+  FileChangedError,
   fileURL,
   isTrashed,
   mkdir,
@@ -63,7 +65,8 @@ import History from './History'
 import GitDialog, { pulledMessage, type PullResult } from './GitDialog'
 import CiteDialog, { type Citation, type CiteTarget } from './CiteDialog'
 import CitationChecks, { type CitationFix } from './CitationChecks'
-import { Autosaver, type SaveStatus } from './autosave'
+import { Autosaver, SaveConflict, type SaveStatus } from './autosave'
+import { ConflictBar, ConflictCompare } from './Conflict'
 import { noSymbols, type ProjectSymbols } from '@/lib/completion'
 import { Link, navigate, pageReady, useBeforeLeave } from '@/lib/router'
 import { pdfChanged, type Activity } from '@/lib/compile-state'
@@ -161,6 +164,7 @@ const saveState: Record<SaveStatus, { text: string; dot: string }> = {
   dirty: { text: t('Unsaved changes'), dot: 'bg-warning' },
   saving: { text: t('Saving…'), dot: 'bg-muted-foreground animate-pulse' },
   error: { text: t('Save failed, retrying…'), dot: 'bg-destructive' },
+  conflict: { text: t('Changed elsewhere, not saved'), dot: 'bg-warning' },
 }
 
 type Ask = {
@@ -267,6 +271,7 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
 
   // Outside React state: content loaded from the server and live editor states per open file.
   const loaded = useRef(new Map<string, OpenedFile>())
+  const [comparing, setComparing] = useState<{ path: string; theirs: string } | null>(null)
   const states = useRef(new Map<string, EditorState>())
   // In a ref: the editor reads it when completing, so a refresh renders nothing.
   const symbols = useRef(noSymbols)
@@ -279,13 +284,24 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
       })
       .catch(() => {}) // completion keeps the last symbols
   }, [id])
+  // What a save updates besides the file. In a ref set by an effect: the autosaver outlives renders.
+  const afterSaveRef = useRef((_path: string, _text: string) => {})
+  useEffect(() => {
+    afterSaveRef.current = (p, c) => {
+      outlineCache.current!.saved(p, c)
+      searchSavedRef.current(p, c)
+      loadSymbols()
+      refreshOutline.current()
+    }
+  })
   const saver = useRef<Autosaver | null>(null)
   if (!saver.current) {
     saver.current = new Autosaver(
-      async (p, c) => {
-        try {
-          await writeFile(id, p, c)
-        } catch (e) {
+      async (p, c, etag) => {
+        // '' is a file known to be deleted: written only while it still doesn't exist.
+        const saved = await writeFile(id, p, c, { etag, create: etag === '' }).catch((e) => {
+          // The file changed elsewhere: final, it waits for the person to choose.
+          if (e instanceof FileChangedError) throw new SaveConflict(e.current)
           // WriteFile creates parent folders, so a 404 can only mean the project is gone.
           if (e instanceof RequestError && e.status === 404) {
             stalled.current = true
@@ -293,11 +309,9 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
             settleRef.current()
           }
           throw e
-        }
-        outlineCache.current!.saved(p, c)
-        searchSavedRef.current(p, c)
-        loadSymbols()
-        refreshOutline.current()
+        })
+        afterSaveRef.current(p, c)
+        return saved
       },
       {
         onStatus: (p, s) => setStatuses((prev) => ({ ...prev, [p]: s })),
@@ -305,13 +319,21 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
     )
   }
   const autosave = saver.current
+  const track = (p: string, f: OpenedFile) => {
+    autosave.track(p, f.etag)
+  }
   // Leaving for another page: everything typed is on the server first.
   // What is still unsaved after trying would be dropped, so ask first: the
   // project is locked, or this very save found it trashed or failed.
   useBeforeLeave(
     useCallback(async () => {
       if (!goneRef.current) await autosave.flushAll()
-      if (autosave.unsaved().length > 0) return window.confirm(t('Leave this page? Your unsaved text will be lost.'))
+      if (autosave.unsaved().length > 0)
+        return window.confirm(
+          autosave.anyConflict()
+            ? t('Leave this page? A file changed elsewhere, and your version of it will be lost.')
+            : t('Leave this page? Your unsaved text will be lost.'),
+        )
     }, [autosave]),
   )
 
@@ -678,20 +700,138 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
     }
   }
 
-  // Accepted AI changes rewrote files on disk: reload any that are open.
-  async function reloadFromDisk(paths: string[], rewritten: string[] | 'all' = paths) {
-    searchInvalidate(rewritten === 'all' ? undefined : rewritten)
+  // Compares the open files with the server (after a pull, a restore or an accepted
+  // change, and when the tab comes back). A file with unsaved text is saved now,
+  // so a change made elsewhere shows up as a conflict instead of being overwritten;
+  // a clean file that changed is reloaded silently.
+  async function syncOpen(paths: string[]) {
+    let reloaded = false
     for (const p of paths) {
-      if (!loaded.current.has(p)) continue
-      states.current.delete(p)
+      if (!loaded.current.has(p) || autosave.hasConflict(p)) continue
       try {
-        loaded.current.set(p, await readFile(id, p))
+        if (autosave.isDirty(p)) {
+          await autosave.flush(p)
+          continue
+        }
+        const now = await fileETag(id, p)
+        if (autosave.isDirty(p) || autosave.hasConflict(p)) {
+          // Typed (or refused) while the request was out: the text stays, and
+          // its save finds out what changed.
+          await autosave.flush(p)
+          continue
+        }
+        if (now === null) {
+          forget([p]) // deleted elsewhere
+          reloaded = true
+          continue
+        }
+        const known = autosave.etag(p)
+        if (known === now) continue
+        if (!known) {
+          autosave.track(p, now)
+          continue
+        }
+        const f = await readFile(id, p)
+        if (autosave.isDirty(p) || autosave.hasConflict(p)) {
+          await autosave.flush(p) // typed meanwhile
+          continue
+        }
+        states.current.delete(p)
+        loaded.current.set(p, f)
+        track(p, f)
+        if (f.text) {
+          outlineCache.current!.saved(p, f.content)
+          searchSavedRef.current(p, f.content)
+        }
+        reloaded = true
       } catch {
-        forget([p]) // deleted by the change
+        // Couldn't tell: the file keeps what it has, and its next save will find out.
       }
     }
-    setEditorKey((k) => k + 1)
+    if (reloaded) {
+      setEditorKey((k) => k + 1)
+      loadSymbols()
+      refreshOutline.current()
+    }
+  }
+  const syncOpenRef = useRef(syncOpen)
+  useEffect(() => {
+    syncOpenRef.current = syncOpen
+  })
+
+  // Back in this tab: another tab, a pull or a restore may have changed what is open.
+  useEffect(() => {
+    let busy = false
+    const check = () => {
+      if (document.visibilityState !== 'visible' || busy || goneRef.current) return
+      busy = true
+      syncOpenRef
+        .current([...loaded.current.keys()])
+        .catch(() => {})
+        .finally(() => (busy = false))
+    }
+    document.addEventListener('visibilitychange', check)
+    window.addEventListener('focus', check)
+    return () => {
+      document.removeEventListener('visibilitychange', check)
+      window.removeEventListener('focus', check)
+    }
+  }, [])
+
+  // Accepted AI changes, a pull or a restore rewrote files on disk: bring the open ones up to date.
+  async function reloadFromDisk(paths: string[], rewritten: string[] | 'all' = paths) {
+    searchInvalidate(rewritten === 'all' ? undefined : rewritten)
+    await syncOpen(paths)
     await loadFiles()
+  }
+
+  // The person's version of a file that changed elsewhere goes over the other one.
+  function keepMine(p: string) {
+    setComparing(null)
+    autosave.release(p).catch(() => {}) // a failure shows as the save status
+  }
+
+  function takeTheirs(p: string) {
+    setConfirm({
+      title: t('Use the other version of {path}?', { path: p }),
+      description: t('Your changes to this file that are not saved will be discarded.'),
+      action: t('Use the other version'),
+      onConfirm: async () => {
+        let f: OpenedFile
+        try {
+          f = await readFile(id, p)
+        } catch (e) {
+          if (!(e instanceof RequestError && e.status === 404)) throw e
+          autosave.discard(p) // deleted elsewhere
+          forget([p])
+          await loadFiles()
+          return
+        }
+        autosave.discard(p)
+        loaded.current.set(p, f)
+        track(p, f)
+        states.current.delete(p)
+        setComparing(null)
+        setEditorKey((k) => k + 1)
+        if (f.text) {
+          outlineCache.current!.saved(p, f.content)
+          searchSavedRef.current(p, f.content)
+        }
+        loadSymbols()
+        refreshOutline.current()
+      },
+    })
+  }
+
+  async function compare(p: string) {
+    try {
+      const f = await readFile(id, p)
+      if (!f.text) return
+      if (f.etag) autosave.replaces(p, f.etag) // what is compared is what Keep mine replaces
+      setComparing({ path: p, theirs: f.content })
+    } catch (e) {
+      toast.error(errorText(e))
+    }
   }
 
   async function acceptTurn(files: string[] | null): Promise<string[] | null> {
@@ -848,7 +988,15 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
         return
       }
       try {
-        loaded.current.set(path, await readFile(id, path))
+        const f = await readFile(id, path)
+        const draft = autosave.draft(path)
+        if (draft !== undefined && f.text) {
+          // A closed file whose text is still unsaved: it reopens with that text, and stays checked against the version it was based on.
+          loaded.current.set(path, { ...f, content: draft })
+        } else {
+          loaded.current.set(path, f)
+          track(path, f)
+        }
       } catch (e) {
         toast.error(errorText(e))
         return
@@ -887,7 +1035,28 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
     if (active && paths.includes(active)) setActive(next[Math.min(tabs.indexOf(active), next.length - 1)])
   }
 
-  function close(path: string) {
+  async function close(path: string) {
+    if (autosave.isDirty(path) && !autosave.hasConflict(path)) {
+      // Let the save finish first: it may find the file changed elsewhere, and then the text must stay on screen.
+      await autosave.flush(path)
+      if (autosave.hasConflict(path)) {
+        setActive(path)
+        return
+      }
+    }
+    if (autosave.hasConflict(path)) {
+      // Its text can't be saved: closing would lose it.
+      setConfirm({
+        title: t('Close {path} without saving?', { path }),
+        description: t('It changed elsewhere, and your changes to it that are not saved will be discarded.'),
+        action: t('Discard and close'),
+        onConfirm: async () => {
+          autosave.discard(path)
+          forget([path])
+        },
+      })
+      return
+    }
     autosave.flush(path)
     forget([path])
   }
@@ -926,7 +1095,7 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
       onSubmit: async (path) => {
         if (!path || path.endsWith('/')) throw new Error(t('Enter a name.'))
         if (files.some((f) => f.path === path)) throw new Error(t('{path} already exists', { path }))
-        if (kind === 'file') await writeFile(id, path, '')
+        if (kind === 'file') await writeFile(id, path, '', { create: true })
         else await mkdir(id, path)
         await loadFiles()
         if (kind === 'file') await open(path)
@@ -1671,7 +1840,22 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
               )}
             </div>
 
+            {!review && active && current?.text && statuses[active] === 'conflict' && (
+              <ConflictBar
+                comparing={comparing?.path === active}
+                onCompare={() => compare(active)}
+                onKeepMine={() => keepMine(active)}
+                onUseTheirs={() => takeTheirs(active)}
+              />
+            )}
             <div className="editor-workspace relative min-h-0 flex-1">
+              {!review && comparing && comparing.path === active && statuses[active] === 'conflict' && (
+                <ConflictCompare
+                  mine={states.current.get(active)?.doc.toString() ?? (current?.text ? current.content : '')}
+                  theirs={comparing.theirs}
+                  onClose={() => setComparing(null)}
+                />
+              )}
               {review && (
                 <Review turn={review} onAccept={acceptTurn} onReject={rejectTurn} onClose={() => setReview(null)} />
               )}
@@ -1733,7 +1917,7 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
             {!review && saving && current?.text && (
               <div className="flex h-7 shrink-0 items-center gap-1.5 border-t px-3 text-xs text-muted-foreground">
                 <span className={cn('size-1.5 rounded-full', saving.dot)} />
-                {saving.text}
+                <span>{saving.text}</span>
                 <span className="flex-1" />
                 <span className="hidden sm:inline">{t('{mod}J sync to PDF · {mod}↵ compile', { mod })}</span>
               </div>

@@ -3,6 +3,7 @@ package projects
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -117,50 +118,98 @@ func trimPartialRune(b []byte) []byte {
 	return b
 }
 
+// ETag is the strong validator of a file's bytes: the quoted SHA-256 in hex.
+func ETag(b []byte) string {
+	sum := sha256.Sum256(b)
+	return `"` + hex.EncodeToString(sum[:]) + `"`
+}
+
+// ErrFileChanged is a write refused because the file is not what the caller
+// last saw. ETag is the file's current one ("" when it doesn't exist).
+type ErrFileChanged struct{ ETag string }
+
+func (e *ErrFileChanged) Error() string { return "the file changed since it was loaded" }
+
+// WriteCond makes a write conditional. IfMatch is the ETag the file must have
+// now; IfNoneMatch (create-only) requires that it doesn't exist. Both empty:
+// write unconditionally.
+type WriteCond struct {
+	IfMatch     string
+	IfNoneMatch bool
+}
+
 // WriteFile creates or replaces a file atomically (temp file + rename), creating parent folders.
 func (s *Service) WriteFile(ctx context.Context, id, p string, r io.Reader) error {
+	_, err := s.WriteFileIf(ctx, id, p, r, WriteCond{})
+	return err
+}
+
+// WriteFileIf is WriteFile with a precondition, checked and applied under the
+// project's lock (the one restores, pulls and accepted AI changes hold), so
+// two writers can't both pass the check. It returns the new ETag.
+func (s *Service) WriteFileIf(ctx context.Context, id, p string, r io.Reader, cond WriteCond) (string, error) {
 	p, err := checkPath(p)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if _, err := s.Get(ctx, id); err != nil {
-		return err
+		return "", err
 	}
 	root, err := os.OpenRoot(s.Path(id))
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer root.Close()
-	if d := path.Dir(p); d != "." {
-		if err := root.MkdirAll(d, 0o755); err != nil {
-			return err
-		}
-	}
+	// The content goes to a temp file (at the project root, so no folder has to
+	// exist yet) first, outside the lock; only the check, the folders and the
+	// rename are inside it.
 	suffix := make([]byte, 6)
 	rand.Read(suffix)
-	tmp := path.Join(path.Dir(p), saveTempPrefix+hex.EncodeToString(suffix))
+	tmp := saveTempPrefix + hex.EncodeToString(suffix)
 	f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer root.Remove(tmp) // no-op after the rename
-	n, err := io.Copy(f, io.LimitReader(r, MaxFileSize+1))
+	h := sha256.New()
+	n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(r, MaxFileSize+1))
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
 	if err != nil {
-		return err
+		return "", err
 	}
 	if n > MaxFileSize {
-		return fmt.Errorf("%w: file larger than %d MB", ErrTooLarge, MaxFileSize>>20)
+		return "", fmt.Errorf("%w: file larger than %d MB", ErrTooLarge, MaxFileSize>>20)
 	}
-	if fi, err := root.Stat(p); err == nil && fi.IsDir() {
-		return fmt.Errorf("%w: %q is a folder", ErrBadPath, p)
+	unlock := lockRepo(id)
+	defer unlock()
+	fi, err := root.Stat(p)
+	if err == nil && fi.IsDir() {
+		return "", fmt.Errorf("%w: %q is a folder", ErrBadPath, p)
+	}
+	if cond.IfMatch != "" || cond.IfNoneMatch {
+		cur := ""
+		if err == nil {
+			b, rerr := root.ReadFile(p)
+			if rerr != nil {
+				return "", rerr
+			}
+			cur = ETag(b)
+		}
+		if (cond.IfNoneMatch && err == nil) || (cond.IfMatch != "" && cond.IfMatch != cur) {
+			return "", &ErrFileChanged{ETag: cur}
+		}
+	}
+	if d := path.Dir(p); d != "." {
+		if err := root.MkdirAll(d, 0o755); err != nil {
+			return "", err
+		}
 	}
 	if err := root.Rename(tmp, p); err != nil {
-		return err
+		return "", err
 	}
-	return s.touch(ctx, id)
+	return `"` + hex.EncodeToString(h.Sum(nil)) + `"`, s.touch(ctx, id)
 }
 
 // Mkdir creates a folder (and parents).
@@ -194,6 +243,7 @@ func (s *Service) Move(ctx context.Context, id, from, to string) error {
 		return err
 	}
 	defer root.Close()
+	defer lockRepo(id)()
 	if _, err := root.Lstat(to); err == nil {
 		return fmt.Errorf("%w: %q already exists", fs.ErrExist, to)
 	}
@@ -219,6 +269,7 @@ func (s *Service) Remove(ctx context.Context, id, p string) error {
 		return err
 	}
 	defer root.Close()
+	defer lockRepo(id)()
 	if _, err := root.Lstat(p); err != nil {
 		return err
 	}

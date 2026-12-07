@@ -1034,3 +1034,13 @@
   inset: 0 0 auto 0;
   height: max(var(--window-inset-top, 0px), 28px);
 }
+
+/* The conflict comparison fills its panel; each side scrolls in step with the other. */
+.conflict-merge .cm-mergeView,
+.conflict-merge .cm-mergeViewEditors,
+.conflict-merge .cm-mergeViewEditor {
+  height: 100%;
+}
+.conflict-merge .cm-mergeViewEditor + .cm-mergeViewEditor {
+  border-left: 1px solid var(--border);
+}

@@ -1,7 +1,7 @@
 // Run with: node --test web/src/autosave.test.ts (Node ≥ 22.18 strips the types).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Autosaver } from './autosave.ts'
+import { Autosaver, SaveConflict } from './autosave.ts'
 
 // A fake server whose saves complete in a controllable order.
 function fakeDisk() {
@@ -172,4 +172,149 @@ test('unsaved lists what is pending', async () => {
   await f
   assert.deepEqual(a.unsaved(), [['b.tex', 'b1']])
   a.pause()
+})
+
+test('a refused save (file changed elsewhere) is final: no retry, text kept, nothing saved until chosen', async () => {
+  let calls = 0
+  let conflict = true
+  const saved: string[] = []
+  const status: string[] = []
+  const a = new Autosaver(
+    async (_p, c) => {
+      calls++
+      if (conflict) throw new SaveConflict('"x"')
+      saved.push(c)
+    },
+    { delay: 1, retryDelay: 5, onStatus: (_p, s) => status.push(s) },
+  )
+  a.change('a.tex', 'mine')
+  await a.flush('a.tex')
+  assert.equal(a.status('a.tex'), 'conflict')
+  assert.ok(a.hasConflict('a.tex'))
+  await new Promise((r) => setTimeout(r, 40)) // well past the retry delay
+  assert.equal(calls, 1)
+  // More typing is kept, not scheduled.
+  a.change('a.tex', 'mine more')
+  await new Promise((r) => setTimeout(r, 20))
+  await a.flush('a.tex')
+  await a.flushAll()
+  assert.equal(calls, 1)
+  assert.equal(a.status('a.tex'), 'conflict')
+  assert.deepEqual(a.unsaved(), [['a.tex', 'mine more']])
+  assert.ok(a.isDirty('a.tex'))
+  // Keep mine: saves the latest text.
+  conflict = false
+  await a.release('a.tex')
+  assert.deepEqual(saved, ['mine more'])
+  assert.equal(a.status('a.tex'), 'saved')
+  assert.equal(a.hasConflict('a.tex'), false)
+  assert.deepEqual(status.slice(0, 3), ['dirty', 'saving', 'conflict'])
+})
+
+test('discarding a conflict drops the text and saving works again', async () => {
+  const saved: string[] = []
+  let refuse = true
+  const a = new Autosaver(
+    async (_p, c) => {
+      if (refuse) throw new SaveConflict()
+      saved.push(c)
+    },
+    { delay: 1_000_000 },
+  )
+  a.change('a.tex', 'mine')
+  await a.flush('a.tex')
+  a.discard('a.tex')
+  assert.deepEqual(a.unsaved(), [])
+  assert.equal(a.status('a.tex'), 'saved')
+  refuse = false
+  a.change('a.tex', 'new')
+  await a.flush('a.tex')
+  assert.deepEqual(saved, ['new'])
+})
+
+test('markConflict puts a file with unsaved text in conflict; other errors still retry', async () => {
+  let calls = 0
+  const a = new Autosaver(
+    async () => {
+      calls++
+      if (calls === 1) throw new Error('network')
+    },
+    { delay: 1_000_000, retryDelay: 5 },
+  )
+  a.change('a.tex', 'x')
+  await a.flush('a.tex')
+  assert.equal(a.status('a.tex'), 'error')
+  await new Promise((r) => setTimeout(r, 30))
+  assert.equal(calls, 2) // retried and saved
+  assert.equal(a.status('a.tex'), 'saved')
+  a.markConflict('a.tex') // nothing unsaved: no-op
+  assert.equal(a.hasConflict('a.tex'), false)
+  a.change('a.tex', 'y')
+  a.markConflict('a.tex')
+  assert.equal(a.status('a.tex'), 'conflict')
+  await a.flushAll()
+  assert.equal(calls, 2)
+})
+
+test("the ETag a save returns is sent with the next one, and Keep mine sends the conflict's", async () => {
+  const sent: (string | undefined)[] = []
+  let refuse = false
+  const a = new Autosaver(
+    async (_p, _c, etag) => {
+      sent.push(etag)
+      if (refuse) throw new SaveConflict('"theirs"')
+      return `"v${sent.length}"`
+    },
+    { delay: 1_000_000 },
+  )
+  a.track('a.tex', '"v0"')
+  a.change('a.tex', '1')
+  await a.flush('a.tex')
+  a.change('a.tex', '2')
+  await a.flush('a.tex')
+  assert.deepEqual(sent, ['"v0"', '"v1"'])
+  assert.equal(a.etag('a.tex'), '"v2"')
+  refuse = true
+  a.change('a.tex', '3')
+  await a.flush('a.tex')
+  assert.equal(a.hasConflict('a.tex'), true)
+  refuse = false
+  await a.release('a.tex')
+  assert.deepEqual(sent.slice(2), ['"v2"', '"theirs"'])
+  // A file that was created here has no ETag, and a renamed one keeps its own.
+  a.rename('a.tex', 'b.tex')
+  assert.equal(a.etag('b.tex'), '"v4"')
+  assert.equal(a.etag('a.tex'), undefined)
+})
+
+test('Keep mine after a deletion conflict saves create-only, and a recreated file is a new conflict', async () => {
+  const sent: (string | undefined)[] = []
+  let answer: () => string = () => {
+    throw new SaveConflict('')
+  }
+  const a = new Autosaver(
+    async (_p, _c, etag) => {
+      sent.push(etag)
+      return answer()
+    },
+    { delay: 1_000_000 },
+  )
+  a.track('a.tex', '"v0"')
+  a.change('a.tex', 'mine')
+  await a.flush('a.tex') // deleted elsewhere: refused with no ETag
+  assert.equal(a.hasConflict('a.tex'), true)
+  // The file came back before the person chose: the create-only save is refused again.
+  answer = () => {
+    throw new SaveConflict('"recreated"')
+  }
+  await a.release('a.tex')
+  assert.deepEqual(sent, ['"v0"', ''])
+  assert.equal(a.hasConflict('a.tex'), true)
+  assert.equal(a.draft('a.tex'), 'mine')
+  // Keep mine again replaces the version that appeared.
+  answer = () => '"v2"'
+  await a.release('a.tex')
+  assert.deepEqual(sent.slice(2), ['"recreated"'])
+  assert.equal(a.hasConflict('a.tex'), false)
+  assert.equal(a.draft('a.tex'), undefined)
 })
