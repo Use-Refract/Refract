@@ -255,3 +255,34 @@ test('markConflict puts a file with unsaved text in conflict; other errors still
   await a.flushAll()
   assert.equal(calls, 2)
 })
+
+test("the ETag a save returns is sent with the next one, and Keep mine sends the conflict's", async () => {
+  const sent: (string | undefined)[] = []
+  let refuse = false
+  const a = new Autosaver(
+    async (_p, _c, etag) => {
+      sent.push(etag)
+      if (refuse) throw new SaveConflict('"theirs"')
+      return `"v${sent.length}"`
+    },
+    { delay: 1_000_000 },
+  )
+  a.track('a.tex', '"v0"')
+  a.change('a.tex', '1')
+  await a.flush('a.tex')
+  a.change('a.tex', '2')
+  await a.flush('a.tex')
+  assert.deepEqual(sent, ['"v0"', '"v1"'])
+  assert.equal(a.etag('a.tex'), '"v2"')
+  refuse = true
+  a.change('a.tex', '3')
+  await a.flush('a.tex')
+  assert.equal(a.hasConflict('a.tex'), true)
+  refuse = false
+  await a.release('a.tex')
+  assert.deepEqual(sent.slice(2), ['"v2"', '"theirs"'])
+  // A file that was created here has no ETag, and a renamed one keeps its own.
+  a.rename('a.tex', 'b.tex')
+  assert.equal(a.etag('b.tex'), '"v4"')
+  assert.equal(a.etag('a.tex'), undefined)
+})

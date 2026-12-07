@@ -260,14 +260,7 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
 
   // Outside React state: content loaded from the server and live editor states per open file.
   const loaded = useRef(new Map<string, OpenedFile>())
-  // The ETag of each file as last read or saved here: saves only go through while the file still has it.
-  const etags = useRef(new Map<string, string>())
-  // The server's current ETag of a file whose save was refused (it changed elsewhere).
-  const conflictEtags = useRef(new Map<string, string>())
   const [comparing, setComparing] = useState<{ path: string; theirs: string } | null>(null)
-  const track = (p: string, f: OpenedFile) => {
-    if (f.etag) etags.current.set(p, f.etag)
-  }
   const states = useRef(new Map<string, EditorState>())
   // In a ref: the editor reads it when completing, so a refresh renders nothing.
   const symbols = useRef(noSymbols)
@@ -280,18 +273,23 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
       })
       .catch(() => {}) // completion keeps the last symbols
   }, [id])
+  // What a save updates besides the file. In a ref set by an effect: the autosaver outlives renders.
+  const afterSaveRef = useRef((_path: string, _text: string) => {})
+  useEffect(() => {
+    afterSaveRef.current = (p, c) => {
+      outlineCache.current!.saved(p, c)
+      searchSavedRef.current(p, c)
+      loadSymbols()
+      refreshOutline.current()
+    }
+  })
   const saver = useRef<Autosaver | null>(null)
   if (!saver.current) {
     saver.current = new Autosaver(
-      async (p, c) => {
-        try {
-          const etag = await writeFile(id, p, c, { etag: etags.current.get(p) })
-          if (etag) etags.current.set(p, etag)
-        } catch (e) {
-          if (e instanceof FileChangedError) {
-            conflictEtags.current.set(p, e.current)
-            throw new SaveConflict(e.current) // final: the file waits for the person to choose
-          }
+      async (p, c, etag) => {
+        const saved = await writeFile(id, p, c, { etag }).catch((e) => {
+          // The file changed elsewhere: final, it waits for the person to choose.
+          if (e instanceof FileChangedError) throw new SaveConflict(e.current)
           // WriteFile creates parent folders, so a 404 can only mean the project is gone.
           if (e instanceof RequestError && e.status === 404) {
             stalled.current = true
@@ -299,11 +297,9 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
             settleRef.current()
           }
           throw e
-        }
-        outlineCache.current!.saved(p, c)
-        searchSavedRef.current(p, c)
-        loadSymbols()
-        refreshOutline.current()
+        })
+        afterSaveRef.current(p, c)
+        return saved
       },
       {
         onStatus: (p, s) => setStatuses((prev) => ({ ...prev, [p]: s })),
@@ -311,6 +307,9 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
     )
   }
   const autosave = saver.current
+  const track = (p: string, f: OpenedFile) => {
+    autosave.track(p, f.etag)
+  }
   // Leaving for another page: everything typed is on the server first.
   // What is still unsaved after trying would be dropped, so ask first: the
   // project is locked, or this very save found it trashed or failed.
@@ -319,7 +318,7 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
       if (!goneRef.current) await autosave.flushAll()
       if (autosave.unsaved().length > 0)
         return window.confirm(
-          autosave.unsaved().some(([p]) => autosave.hasConflict(p))
+          autosave.anyConflict()
             ? t('Leave this page? A file changed elsewhere, and your version of it will be lost.')
             : t('Leave this page? Your unsaved text will be lost.'),
         )
@@ -703,10 +702,10 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
           reloaded = true
           continue
         }
-        const known = etags.current.get(p)
+        const known = autosave.etag(p)
         if (known === now) continue
         if (!known) {
-          etags.current.set(p, now)
+          autosave.track(p, now)
           continue
         }
         const f = await readFile(id, p)
@@ -733,7 +732,9 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
     }
   }
   const syncOpenRef = useRef(syncOpen)
-  syncOpenRef.current = syncOpen
+  useEffect(() => {
+    syncOpenRef.current = syncOpen
+  })
 
   // Back in this tab: another tab, a pull or a restore may have changed what is open.
   useEffect(() => {
@@ -763,9 +764,6 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
 
   // The person's version of a file that changed elsewhere goes over the other one.
   function keepMine(p: string) {
-    const current = conflictEtags.current.get(p)
-    if (current !== undefined) etags.current.set(p, current) // '' when it was deleted: written as new
-    conflictEtags.current.delete(p)
     setComparing(null)
     autosave.release(p).catch(() => {}) // a failure shows as the save status
   }
@@ -782,13 +780,11 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
         } catch (e) {
           if (!(e instanceof RequestError && e.status === 404)) throw e
           autosave.discard(p) // deleted elsewhere
-          conflictEtags.current.delete(p)
           forget([p])
           await loadFiles()
           return
         }
         autosave.discard(p)
-        conflictEtags.current.delete(p)
         loaded.current.set(p, f)
         track(p, f)
         states.current.delete(p)
@@ -808,7 +804,7 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
     try {
       const f = await readFile(id, p)
       if (!f.text) return
-      if (f.etag) conflictEtags.current.set(p, f.etag) // what is compared is what Keep mine replaces
+      if (f.etag) autosave.replaces(p, f.etag) // what is compared is what Keep mine replaces
       setComparing({ path: p, theirs: f.content })
     } catch (e) {
       toast.error(errorText(e))
@@ -1019,7 +1015,6 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
         action: t('Discard and close'),
         onConfirm: async () => {
           autosave.discard(path)
-          conflictEtags.current.delete(path)
           forget([path])
         },
       })
@@ -1123,10 +1118,7 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
         for (const p of affected) {
           const q = moved(p, from, to)
           autosave.rename(p, q)
-          for (const m of [loaded.current, states.current, etags.current, conflictEtags.current] as Map<
-            string,
-            unknown
-          >[]) {
+          for (const m of [loaded.current, states.current] as Map<string, unknown>[]) {
             if (m.has(p)) {
               m.set(q, m.get(p))
               m.delete(p)

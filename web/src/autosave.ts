@@ -17,7 +17,8 @@ export class SaveConflict extends Error {
     this.etag = etag
   }
 }
-type SaveFn = (path: string, content: string) => Promise<void>
+/** Saves content over the version with etag (undefined: create or unknown) and returns the new ETag, if any. */
+type SaveFn = (path: string, content: string, etag: string | undefined) => Promise<string | undefined | void>
 
 type FileState = {
   pending?: string // latest content not yet handed to save()
@@ -25,6 +26,8 @@ type FileState = {
   inflight?: Promise<void>
   conflict?: boolean // changed elsewhere: nothing is saved until release() or discard()
   status: SaveStatus
+  etag?: string // the version last read or saved here: a save only goes through while the file still has it
+  theirs?: string // the current version of a file whose save was refused: what Keep mine replaces
 }
 
 export class Autosaver {
@@ -65,8 +68,9 @@ export class Autosaver {
     const content = f.pending
     f.pending = undefined
     this.set(path, f, 'saving')
-    f.inflight = this.save(path, content)
-      .then(() => {
+    f.inflight = this.save(path, content, f.etag)
+      .then((etag) => {
+        if (etag) f.etag = etag
         if (f.pending === undefined) this.set(path, f, 'saved')
       })
       .catch((e) => {
@@ -74,6 +78,7 @@ export class Autosaver {
         if (f.pending === undefined) f.pending = content
         if (e instanceof SaveConflict) {
           f.conflict = true // final: no retry
+          f.theirs = e.etag
           this.set(path, f, 'conflict')
           return
         }
@@ -111,6 +116,26 @@ export class Autosaver {
     return this.paused
   }
 
+  /** Records the version of path as last read from the server. */
+  track(path: string, etag: string | undefined) {
+    if (etag) this.file(path).etag = etag
+  }
+
+  /** The version of path saves are checked against. */
+  etag(path: string): string | undefined {
+    return this.files.get(path)?.etag
+  }
+
+  /** Records the server's current version of a conflicting file: the one Keep mine replaces. */
+  replaces(path: string, etag: string) {
+    this.file(path).theirs = etag
+  }
+
+  /** Whether any file waits for the person to choose after a conflict. */
+  anyConflict(): boolean {
+    return this.unsaved().some(([p]) => this.hasConflict(p))
+  }
+
   /** Whether path changed elsewhere and waits for the person to choose. */
   hasConflict(path: string): boolean {
     return !!this.files.get(path)?.conflict
@@ -131,6 +156,8 @@ export class Autosaver {
     const f = this.files.get(path)
     if (!f?.conflict) return Promise.resolve()
     f.conflict = false
+    if (f.theirs !== undefined) f.etag = f.theirs // '' when it was deleted: written as new
+    f.theirs = undefined
     return this.flush(path)
   }
 
@@ -142,6 +169,7 @@ export class Autosaver {
     f.timer = undefined
     f.pending = undefined
     f.conflict = false
+    f.theirs = undefined
     this.set(path, f, 'saved')
   }
 
