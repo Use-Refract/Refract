@@ -23,6 +23,7 @@ import {
   LayoutTemplate,
   Loader2,
   MessageSquare,
+  Search as SearchIcon,
   MessageSquarePlus,
   PanelLeft,
   Play,
@@ -122,6 +123,8 @@ import { cn } from '@/lib/utils'
 import { daysLeft } from '@/lib/trash'
 import { buildOutline, currentHeading, emptyOutline, OutlineCache, type Outline as OutlineData } from '@/lib/outline'
 import Outline from './Outline'
+import ProjectSearch from './Search'
+import { useProjectSearch } from '@/hooks/useProjectSearch'
 import { lang as uiLang, t, tn } from '@/lib/i18n'
 import { forQuickAction, INSTRUCTIONS_FILE, instructionsTemplate } from '@/lib/instructions'
 
@@ -196,7 +199,9 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
   const compileGen = useRef(0) // counts compile() calls
   const stopPolling = useRef(() => {}) // the running compile's activity polling
   useEffect(() => () => stopPolling.current(), [])
-  const [jump, setJump] = useState<{ path: string; line: number; n: number } | undefined>()
+  const [jump, setJump] = useState<
+    { path: string; line: number; col?: number; length?: number; n: number } | undefined
+  >()
   const [pdfVersion, setPdfVersion] = useState(0)
   const [highlight, setHighlight] = useState<Highlight | undefined>()
   const [chatOpen, setChatOpen] = useState(false)
@@ -218,7 +223,9 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
   const [insert, setInsert] = useState<{ path: string; text: string } | undefined>()
   const [aiRequest, setAiRequest] = useState<{ text: string; n: number } | undefined>()
   const [selLines, setSelLines] = useState('')
-  const [sideTab, setSideTab] = useState<'files' | 'chats'>('files')
+  const [sideTab, setSideTab] = useState<'files' | 'chats' | 'search'>('files')
+  const [searchUsed, setSearchUsed] = useState(false) // the project's text is loaded once the panel was opened
+  const [searchFocus, setSearchFocus] = useState(0)
   const [cursorLine, setCursorLine] = useState(1)
   const [outline, setOutline] = useState<OutlineData>(emptyOutline)
   // Files the outline read from the server (not open in the editor): updated on
@@ -227,6 +234,8 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
   outlineCache.current ??= new OutlineCache((p) => readFile(id, p).then((r) => (r.text ? r.content : null)))
   const outlineRequest = useRef(0)
   const refreshOutline = useRef(() => {})
+  const activeRef = useRef<string | undefined>(undefined)
+  const searchSavedRef = useRef((_path: string, _text: string) => {})
   // The outline is a collapsible split under the file tree; its size (and so whether it is open) is remembered.
   const outlinePanel = usePanelRef()
   const [outlineOpen, setOutlineOpen] = useState(true)
@@ -286,6 +295,7 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
           throw e
         }
         outlineCache.current!.saved(p, c)
+        searchSavedRef.current(p, c)
         loadSymbols()
         refreshOutline.current()
       },
@@ -309,6 +319,36 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
     loadSymbols()
     return api<FileEntry[]>(`/api/projects/${id}/files`).then(setFiles)
   }, [id, loadSymbols])
+
+  // Project-wide search: the worker loads the project's text once the panel was opened.
+  const projectSearch = useProjectSearch(searchUsed, {
+    files,
+    mainFile: project?.main_file,
+    readText: (p, fresh) =>
+      fresh ? readFile(id, p).then((r) => (r.text ? r.content : null)) : outlineCache.current!.read(p),
+    buffers: () => {
+      const out = new Map<string, string>()
+      for (const [p, st] of states.current) out.set(p, st.doc.toString())
+      return out
+    },
+  })
+  searchSavedRef.current = projectSearch.saved
+  const searchInvalidate = projectSearch.invalidate
+  const projectSearchSet = projectSearch.set
+  // ⇧⌘F: open the panel with the input focused; a one-line selection in the editor becomes the query.
+  const showSearch = useCallback(() => {
+    const st = activeRef.current ? states.current.get(activeRef.current) : undefined
+    const sel = st?.selection.main
+    const picked = st && sel && !sel.empty ? st.sliceDoc(sel.from, sel.to) : ''
+    if (picked && picked.length <= 200 && !/[\r\n]/.test(picked)) projectSearchSet({ query: picked })
+    setSearchUsed(true)
+    setSideTab('search')
+    setSearchFocus((n) => n + 1)
+    sidebar.current?.expand()
+  }, [sidebar, projectSearchSet])
+  activeRef.current = active
+  const showSearchRef = useRef(showSearch)
+  showSearchRef.current = showSearch
 
   // The outline follows the main file and what it includes; it is rebuilt on
   // save (above), not on every keystroke. Open files are read from the editor.
@@ -586,6 +626,10 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
         e.preventDefault()
         compileRef.current()
       }
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault()
+        showSearchRef.current()
+      }
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'w') {
         e.preventDefault()
         closeRef.current()
@@ -635,7 +679,8 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
   }
 
   // Accepted AI changes rewrote files on disk: reload any that are open.
-  async function reloadFromDisk(paths: string[]) {
+  async function reloadFromDisk(paths: string[], rewritten: string[] | 'all' = paths) {
+    searchInvalidate(rewritten === 'all' ? undefined : rewritten)
     for (const p of paths) {
       if (!loaded.current.has(p)) continue
       states.current.delete(p)
@@ -678,7 +723,7 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
 
   async function pulled(res: PullResult) {
     if (res.changed.length) {
-      await reloadFromDisk(tabs)
+      await reloadFromDisk(tabs, res.changed)
       setReview(null)
     }
     const msg = pulledMessage(res)
@@ -774,9 +819,9 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
     setAiRequest((r) => ({ text, n: (r?.n ?? 0) + 1 }))
   }
 
-  async function jumpTo(path: string, line: number) {
+  async function jumpTo(path: string, line: number, col?: number, length?: number) {
     await open(path)
-    setJump((j) => ({ path, line, n: (j?.n ?? 0) + 1 }))
+    setJump((j) => ({ path, line, col, length, n: (j?.n ?? 0) + 1 }))
   }
 
   async function setMainFile(path: string) {
@@ -982,6 +1027,7 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
         forget([target(f)])
         await writeFile(id, target(f), f)
       }
+      searchInvalidate(list.map(target))
       await loadFiles()
       toast.success(
         list.length === 1
@@ -1119,6 +1165,15 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
         icon: BookMarked,
         keywords: 'bibliography bibtex reference paper',
         run: () => setCiting({ target: null, suggest: false }),
+      },
+      {
+        id: 'ws:search',
+        group: 'Actions',
+        label: t('Search in project'),
+        icon: SearchIcon,
+        shortcut: `${mod}⇧F`,
+        keywords: 'find grep text files',
+        run: showSearch,
       },
       {
         id: 'ws:outline',
@@ -1361,13 +1416,14 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
             <div className="flex items-center gap-1 px-2 pt-1 pb-2">
               <Segmented
                 value={sideTab}
-                onChange={(v) => setSideTab(v as 'files' | 'chats')}
+                onChange={(v) => (v === 'search' ? showSearch() : setSideTab(v as 'files' | 'chats'))}
                 options={[
                   { value: 'files', label: t('Files'), icon: FolderTree },
                   { value: 'chats', label: t('Chats'), icon: MessageSquare },
+                  { value: 'search', label: t('Search'), icon: SearchIcon },
                 ]}
               />
-              {locked ? null : sideTab === 'files' ? (
+              {locked || sideTab === 'search' ? null : sideTab === 'files' ? (
                 <DropdownMenu>
                   <DropdownMenuTrigger
                     render={
@@ -1478,6 +1534,12 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
                   </div>
                 </ResizablePanel>
               </ResizablePanelGroup>
+            ) : sideTab === 'search' ? (
+              <ProjectSearch
+                search={projectSearch}
+                focusSignal={searchFocus}
+                onOpen={(m) => void jumpTo(m.path, m.line, m.col, m.length)}
+              />
             ) : (
               <div className="min-h-0 flex-1 overflow-auto px-2">
                 {!locked && (
@@ -1825,7 +1887,7 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
         onClose={() => setHistoryOpen(false)}
         beforeRestore={() => autosave.flushAll()}
         onRestored={async () => {
-          await reloadFromDisk(tabs)
+          await reloadFromDisk(tabs, 'all')
           setReview(null)
         }}
       />

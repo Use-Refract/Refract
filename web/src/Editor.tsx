@@ -58,7 +58,7 @@ type Props = {
   onSync: (path: string, line: number, col: number) => void // forward sync (Mod-J)
   onSelect?: (lines: string) => void // selected lines ("3" or "3–9"), "" when nothing is selected
   onCursor?: (line: number) => void // the cursor's line, on every move and file switch
-  jump?: { path: string; line: number; n: number } // n changes on every request
+  jump?: { path: string; line: number; col?: number; length?: number; n: number } // n changes on every request; col and length select a match
   insert?: { path: string; text: string } // replace the selection with text, then onInserted
   onInserted?: () => void
   quick?: boolean // show the quick-actions toolbar on selections (AI available)
@@ -361,9 +361,12 @@ export default function Editor({
     const v = view.current!
     if (!jump || jump.path !== path) return
     const line = v.state.doc.line(Math.min(Math.max(jump.line, 1), v.state.doc.lines))
+    // With a column, the match is selected (clamped: the text may have changed since the search).
+    const from = line.from + Math.min(Math.max(jump.col ?? 0, 0), line.length)
+    const to = jump.length ? Math.min(from + jump.length, line.to) : from
     v.dispatch({
-      selection: EditorSelection.cursor(line.from),
-      effects: EditorView.scrollIntoView(line.from, { y: 'center' }),
+      selection: EditorSelection.range(from, to),
+      effects: EditorView.scrollIntoView(from, { y: 'center' }),
     })
     v.focus()
   }, [jump, path])

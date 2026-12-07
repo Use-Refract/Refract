@@ -48,6 +48,7 @@ Refract started as a replacement for OpenAI Prism: it opens Prism's exports as t
 - LaTeX editor (CodeMirror) with tabs, autosave and syntax highlighting.
 - Completion as you type: common commands, environments (`\begin{…}` closes itself), `\ref` from the project's labels, `\cite` from its `.bib` files, and file paths in `\input`, `\include` and `\includegraphics`, relative to the main file. Each command shows its arguments and a short description, and keeps them in view while you fill them in; citations show the author, year and title of each work.
 - A collapsible document outline under the file tree, following `\input` and `\include`: click a heading to jump to it, and the one containing the cursor is highlighted. Headings are searchable from the command palette too.
+- **Search in project** (<kbd>⇧⌘F</kbd>, or the **Search** tab in the sidebar) finds text across the project's text files as you type, with options for case, whole word and regular expressions. Results are grouped by file; <kbd>↑</kbd>/<kbd>↓</kbd> move through them, <kbd>↵</kbd> or a click opens the file with the match selected. It searches what is on screen, unsaved edits included, and runs in your browser: files over 2 MB are skipped (the panel says how many), and it lists the first 2,000 matches. Selecting text before <kbd>⇧⌘F</kbd> uses it as the query. Replace is not part of it yet.
 - **Spellcheck** underlines misspelled words in the editor with your browser's own spellchecker (Chrome, Safari and the Mac app). LaTeX commands, citation and reference keys, paths, math, comments and verbatim or code environments are skipped. The language comes from `babel` or `polyglossia` in the main file, and can be set per project from the project menu (**Document language**; stored in this browser). That setting is the editor's `lang` hint: Safari and the Mac app use it to pick the checker's language when that language is enabled in macOS, while Chrome checks with the spellcheck languages chosen in its own settings, so add the dictionaries you need there. It is on by default and can be turned off in **Settings → Editor**.
 - **Sticky scroll** keeps the enclosing LaTeX sections and environments at the top of the editor as you scroll. It is on by default and can be turned off in **Settings → Editor**.
 - Enable **Word count** in **Settings → Editor** (or <kbd>⌘⇧M</kbd>) to see the document total and each section's count in the outline, including its subsections and included files. Counts refresh on save; **Include titles** also applies here. Each included file is counted once; missing files, repeated includes and cycles mark the total as partial. Counts do not expand custom macros or evaluate TeX conditionals.
@@ -678,6 +679,7 @@ On Windows and Linux, read <kbd>Ctrl</kbd> for <kbd>⌘</kbd>. Hold <kbd>⌘</kb
 | Keys | Action |
 |---|---|
 | <kbd>⌘K</kbd> | Command palette; with text selected, quick actions |
+| <kbd>⇧⌘F</kbd> | Search in the project |
 | <kbd>⌘↵</kbd> | Compile |
 | <kbd>⌘J</kbd> | Show the cursor's position in the PDF |
 | <kbd>⌘</kbd>-click in the PDF | Jump to the source |

@@ -6,6 +6,7 @@ Notable changes to Refract. The format follows [Keep a Changelog](https://keepac
 
 ### Added
 
+- **Search in project** (<kbd>⇧⌘F</kbd>, or the Search tab in the sidebar): finds text across the project's text files as you type, with match case, whole word and regular expression options. Results are grouped by file and open the file with the match selected. It searches unsaved edits too, runs in the browser, skips files over 2 MB and lists the first 2,000 matches.
 - Spellcheck in the editor, using the browser's own spellchecker, without noise on LaTeX syntax (commands, citation and reference keys, paths, math, comments, verbatim and code environments). The language follows `babel` or `polyglossia` in the main file and can be set per project from the project menu; **Settings → Editor → Spellcheck** turns it off.
 - Administrators can create, rename, unlock and delete accounts, reset passwords, and end sessions from **Account administration**. The page also shows each account's model usage and project disk space. Run `refract users admin <email>` to grant the role or `refract users report <email> [since]` for the same report as JSON.
 - **Settings → Account → Export my data** downloads a ZIP with the account's current project files, Git history, chats, and settings. The project list marks items in the trash. Provider and sign-in credentials are excluded. Administrators can make the same archive with `refract users export <email> <file>`.
