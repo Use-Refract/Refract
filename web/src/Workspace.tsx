@@ -31,7 +31,6 @@ import {
   Sparkles,
   Upload,
   X,
-  type LucideIcon,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { effects } from './ToolsNotice'
@@ -75,6 +74,7 @@ import { defaultRules } from '@/lib/wordcount'
 import FileTree from './FileTree'
 import PdfViewer, { type Highlight } from './PdfViewer'
 import AccountMenu from '@/components/AccountMenu'
+import { Segmented } from '@/components/Segmented'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
@@ -1818,50 +1818,6 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
-  )
-}
-
-// Two-option switch with a sliding thumb (transform only: cheap and interruptible).
-function Segmented({
-  value,
-  onChange,
-  options,
-}: {
-  value: string
-  onChange: (v: string) => void
-  options: { value: string; label: string; icon: LucideIcon }[]
-}) {
-  const index = Math.max(
-    0,
-    options.findIndex((o) => o.value === value),
-  )
-  return (
-    <div
-      className="relative grid min-w-0 flex-1 grid-cols-2 rounded-lg bg-foreground/[0.06] p-0.5 text-xs"
-      role="tablist"
-    >
-      <span
-        className="absolute inset-y-0.5 left-0.5 w-[calc(50%-2px)] rounded-md bg-background shadow-xs transition-transform duration-200 ease-out"
-        style={{ transform: `translateX(${index * 100}%)` }}
-        aria-hidden
-      />
-      {options.map((o) => (
-        <button
-          key={o.value}
-          role="tab"
-          aria-selected={o.value === value}
-          title={o.label}
-          className={cn(
-            'relative flex min-w-0 items-center justify-center gap-1 px-2 py-1 font-medium transition-colors duration-150',
-            o.value === value ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
-          )}
-          onClick={() => onChange(o.value)}
-        >
-          <o.icon className="size-3.5 shrink-0" aria-hidden />
-          <span className="truncate">{o.label}</span>
-        </button>
-      ))}
     </div>
   )
 }

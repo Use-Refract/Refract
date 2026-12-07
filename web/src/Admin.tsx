@@ -1,11 +1,19 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { ArrowLeft, Loader2 } from 'lucide-react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { ArrowLeft, ChevronDown, Loader2, MoreHorizontal } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, errorText, RequestError, type ModelUsage } from '@/api'
 import { useMe } from '@/components/AccountMenu'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Segmented } from '@/components/Segmented'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -15,19 +23,48 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { lang, t } from '@/lib/i18n'
+import {
+  attention,
+  attentionCounts,
+  formatBytes,
+  inState,
+  relativeTime,
+  shortDate,
+  sortAccounts,
+  type Account,
+  type Attention,
+} from '@/lib/admin'
+import { cn } from '@/lib/utils'
+import { lang, t, tn } from '@/lib/i18n'
 import { Link, pageReady, reloadTo } from '@/lib/router'
-import { monthStart, totalTokens } from '@/lib/usage'
+import { compact, periodStart, totalTokens, type UsagePeriod } from '@/lib/usage'
 
 const accountsURL = '/api/admin/accounts'
 
-type Account = { id: string; email: string; has_password: boolean; email_verified: boolean; is_admin: boolean }
+/** Show the filter field once the list is long enough to need it. */
+const filterFrom = 8
 type Report = { models: ModelUsage[]; projects: { id: string; name: string; trashed: boolean; bytes: number }[] }
+
+const stateLabels: Record<Attention, (n: number) => string> = {
+  locked: (n) => t('{n} locked', { n }),
+  unconfirmed: (n) => t('{n} unconfirmed', { n }),
+  nopassword: (n) => t('{n} without password', { n }),
+}
 type AccountAction = 'rename' | 'reset' | 'signout' | 'unlock' | 'remove'
 type Action =
   | { kind: AccountAction; account: Account }
   | { kind: 'add'; account?: never }
   | { kind: 'unlock_all'; account?: never }
+
+// Same tints as the matching badges; the ring marks the filter that is on.
+const filterTints: Record<Attention, string> = {
+  locked:
+    'bg-destructive/10 text-destructive hover:bg-destructive/20 hover:text-destructive aria-pressed:bg-destructive/20 aria-pressed:ring-2 aria-pressed:ring-destructive/60 dark:bg-destructive/20 dark:hover:bg-destructive/30',
+  unconfirmed:
+    'border border-chatcn-amber-border bg-chatcn-amber-bg text-chatcn-amber hover:bg-chatcn-amber-bg hover:text-chatcn-amber hover:brightness-95 aria-pressed:ring-2 aria-pressed:ring-chatcn-amber/70 dark:hover:bg-chatcn-amber-bg dark:hover:brightness-125',
+  nopassword:
+    'border border-chatcn-amber-border bg-chatcn-amber-bg text-chatcn-amber hover:bg-chatcn-amber-bg hover:text-chatcn-amber hover:brightness-95 aria-pressed:ring-2 aria-pressed:ring-chatcn-amber/70 dark:hover:bg-chatcn-amber-bg dark:hover:brightness-125',
+}
 
 const accountActionLabels = {
   rename: () => t('Change email'),
@@ -54,15 +91,53 @@ export default function Admin() {
   const [version, setVersion] = useState(0)
   const [selected, setSelected] = useState('')
   const [action, setAction] = useState<Action | null>(null)
-  const account = accounts?.find((a) => a.id === selected) ?? accounts?.[0]
+  const sorted = accounts ? sortAccounts(accounts) : []
+  const account = sorted.find((a) => a.id === selected) ?? sorted[0]
   const hasPassword = accounts?.some((a) => a.id === me?.id && a.has_password) ?? false
+  const [query, setQuery] = useState('')
+  const [stateFilter, setStateFilter] = useState<Attention | null>(null)
+  // Narrow screens show the list or the account, not both.
+  const [now, setNow] = useState(() => Date.now())
+  const [detailOpen, setDetailOpen] = useState(false)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const listRef = useRef<HTMLElement>(null)
+  const refocus = useRef<'detail' | 'row' | null>(null)
+  const counts = attentionCounts(accounts ?? [])
+  const locked = counts.locked
+  const needsAttention = counts.locked + counts.unconfirmed + counts.nopassword > 0
+  const needle = query.trim().toLowerCase()
+  const shown = sorted.filter((a) => a.email.includes(needle) && (!stateFilter || inState(a, stateFilter)))
   const lastAdmin = account?.is_admin && accounts?.filter((a) => a.is_admin).length === 1
+  const showDetail = detailOpen && !!account
+
+  useEffect(() => {
+    // Only where one view shows at a time: moving focus on a desktop click would be noise.
+    if (!refocus.current || window.matchMedia('(min-width: 48rem)').matches) {
+      refocus.current = null
+      return
+    }
+    if (refocus.current === 'detail') headingRef.current?.focus()
+    else listRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus()
+    refocus.current = null
+  }, [detailOpen])
+
+  function openAccount(id: string) {
+    setSelected(id)
+    refocus.current = 'detail'
+    setDetailOpen(true)
+  }
+
+  function closeDetail() {
+    refocus.current = 'row'
+    setDetailOpen(false)
+  }
 
   useEffect(() => {
     const controller = new AbortController()
     api<Account[]>(accountsURL, { signal: controller.signal })
       .then((items) => {
         setAccounts(items)
+        setNow(Date.now())
         setLoadError('')
       })
       .catch((error) => {
@@ -80,23 +155,31 @@ export default function Admin() {
 
   return (
     <div className="h-dvh overflow-y-auto bg-background">
-      <main className="mx-auto max-w-6xl space-y-6 px-5 py-8 sm:px-8">
-        <Link to="/" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
+      <main
+        className={cn(
+          'mx-auto max-w-6xl space-y-6 px-5 py-8 max-md:pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-8',
+          showDetail && 'max-md:space-y-3 max-md:pt-3',
+        )}
+      >
+        <Link
+          to="/"
+          className={cn(
+            'inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground',
+            showDetail && 'max-md:hidden',
+          )}
+        >
           <ArrowLeft aria-hidden="true" className="size-4" /> {t('All projects')}
         </Link>
         {loadError ? (
           <p role="alert">{loadError}</p>
         ) : (
           <>
-            <header className="flex flex-wrap items-center justify-between gap-4">
+            <header className={cn('flex flex-wrap items-center justify-between gap-4', showDetail && 'max-md:hidden')}>
               <h1 className="text-2xl font-semibold tracking-tight">{t('Account administration')}</h1>
               {accounts && (
-                <div className="flex flex-wrap gap-2">
-                  <Button variant="outline" onClick={() => setAction({ kind: 'unlock_all' })}>
-                    {t('Clear all lockouts')}
-                  </Button>
-                  <Button onClick={() => setAction({ kind: 'add' })}>{t('Add account')}</Button>
-                </div>
+                <Button variant="outline" className="max-md:h-11" onClick={() => setAction({ kind: 'add' })}>
+                  {t('Add account')}
+                </Button>
               )}
             </header>
             {!accounts ? (
@@ -104,54 +187,166 @@ export default function Admin() {
                 {t('Loading…')}
               </p>
             ) : (
-              <div className="grid items-start gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-                <section className="overflow-hidden rounded-xl border bg-card" aria-label={t('Accounts')}>
-                  <ul className="divide-y">
-                    {accounts.map((a) => (
-                      <li key={a.id}>
-                        <button
-                          type="button"
-                          onClick={() => setSelected(a.id)}
-                          aria-pressed={account?.id === a.id}
-                          className="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-3 text-left text-sm hover:bg-muted aria-pressed:bg-muted"
-                        >
-                          <span className="break-all">{a.email}</span>
-                          {a.is_admin && <Badge variant="secondary">{t('Administrator')}</Badge>}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-                {account && (
-                  <section className="min-w-0 space-y-4 rounded-xl border bg-card p-5">
-                    <div className="space-y-1">
-                      <h2 className="text-lg font-medium break-all">{account.email}</h2>
-                      <p className="text-sm text-muted-foreground">
-                        {account.email_verified ? t('Confirmed') : t('Not confirmed')}
-                        {' · '}
-                        {account.has_password ? t('Password set') : t('No password')}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {(Object.keys(accountActionLabels) as AccountAction[]).map((kind) => (
-                        <Button
-                          key={kind}
-                          size="sm"
-                          variant={kind === 'remove' ? 'destructive' : 'outline'}
-                          disabled={kind === 'remove' && lastAdmin}
-                          onClick={() => setAction({ kind, account })}
-                        >
-                          {accountActionLabels[kind]()}
-                        </Button>
-                      ))}
-                    </div>
-                    {lastAdmin && (
-                      <p className="text-sm text-muted-foreground">{t('The last administrator cannot be deleted.')}</p>
+              <>
+                {needsAttention && (
+                  <div
+                    className={cn(
+                      'flex flex-wrap items-center justify-between gap-2 text-sm',
+                      showDetail && 'max-md:hidden',
                     )}
-                    <AccountReport key={`${account.id}:${version}`} id={account.id} />
-                  </section>
+                  >
+                    <div role="group" aria-label={t('Needs attention')} className="flex flex-wrap items-center gap-2">
+                      {(['locked', 'unconfirmed', 'nopassword'] as const)
+                        .filter((k) => counts[k] > 0)
+                        .map((k) => (
+                          <Button
+                            key={k}
+                            size="xs"
+                            variant="ghost"
+                            className={cn('max-md:h-11 max-md:px-3', filterTints[k])}
+                            aria-pressed={stateFilter === k}
+                            onClick={() => setStateFilter(stateFilter === k ? null : k)}
+                          >
+                            {stateLabels[k](counts[k])}
+                          </Button>
+                        ))}
+                    </div>
+                    {locked > 0 && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="max-md:h-11"
+                        onClick={() => setAction({ kind: 'unlock_all' })}
+                      >
+                        {t('Clear lockouts ({count})', { count: locked })}
+                      </Button>
+                    )}
+                  </div>
                 )}
-              </div>
+                <div className="grid items-start gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+                  <section
+                    ref={listRef}
+                    className={cn('overflow-hidden rounded-xl border bg-card', showDetail && 'max-md:hidden')}
+                    aria-label={t('Accounts')}
+                  >
+                    <div className="flex items-center justify-between gap-2 border-b px-4 py-2 text-xs text-muted-foreground">
+                      <span role="status">{tn(shown.length, '{n} account', '{n} accounts')}</span>
+                    </div>
+                    {accounts.length > filterFrom && (
+                      <div className="border-b p-2">
+                        <Input
+                          type="search"
+                          value={query}
+                          onChange={(e) => setQuery(e.target.value)}
+                          placeholder={t('Filter accounts')}
+                          aria-label={t('Filter accounts')}
+                        />
+                      </div>
+                    )}
+                    <ul className="space-y-0.5 p-1.5">
+                      {!shown.length && (
+                        <li className="px-2.5 py-2 text-sm text-muted-foreground">{t('No account matches.')}</li>
+                      )}
+                      {shown.map((a) => (
+                        <li key={a.id}>
+                          <button
+                            type="button"
+                            onClick={() => openAccount(a.id)}
+                            aria-pressed={account?.id === a.id}
+                            className="flex h-14 w-full flex-col justify-center gap-0.5 rounded-md px-2.5 text-left text-sm transition-colors duration-100 outline-none hover:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-ring/50 aria-pressed:bg-foreground/[0.07]"
+                          >
+                            <span className="flex min-w-0 items-center gap-2">
+                              <span className="min-w-0 truncate" title={a.email}>
+                                {a.email}
+                              </span>
+                              <AccountBadges account={a} compact />
+                            </span>
+                            <span className="truncate text-xs text-muted-foreground">{lastActive(a, now)}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                  {account && (
+                    <section
+                      className={cn(
+                        'min-w-0 space-y-4 rounded-xl border bg-card p-4 max-md:border-0 max-md:bg-transparent max-md:p-0 sm:p-5 md:sticky md:top-4 md:max-h-[calc(100dvh-2rem)] md:overflow-y-auto',
+                        !showDetail && 'max-md:hidden',
+                      )}
+                    >
+                      <Button size="sm" variant="ghost" className="-ml-2 max-md:h-11 md:hidden" onClick={closeDetail}>
+                        <ArrowLeft aria-hidden="true" /> {t('All accounts')}
+                      </Button>
+                      <div className="space-y-1.5">
+                        <h2 ref={headingRef} tabIndex={-1} className="text-lg font-medium break-all outline-none">
+                          {account.email}
+                        </h2>
+                        <AccountBadges account={account} />
+                        <p className="text-sm text-muted-foreground">
+                          {[lastActive(account, now), createdOn(account, now)].filter(Boolean).join(' · ')}
+                        </p>
+                      </div>
+                      <div className="flex gap-2">
+                        {account.locked && (
+                          <Button
+                            size="sm"
+                            className="max-md:h-11"
+                            onClick={() => setAction({ kind: 'unlock', account })}
+                          >
+                            {accountActionLabels.unlock()}
+                          </Button>
+                        )}
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="max-md:h-11"
+                          onClick={() => setAction({ kind: 'reset', account })}
+                        >
+                          {accountActionLabels.reset()}
+                        </Button>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger
+                            render={
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="max-md:h-11 max-md:w-11 max-md:px-0"
+                                aria-label={t('More actions')}
+                              />
+                            }
+                          >
+                            <MoreHorizontal aria-hidden="true" className="md:hidden" />
+                            <span className="max-md:hidden">{t('More')}</span>
+                            <ChevronDown aria-hidden="true" className="max-md:hidden" />
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-52">
+                            <DropdownMenuItem onClick={() => setAction({ kind: 'rename', account })}>
+                              {accountActionLabels.rename()}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => setAction({ kind: 'signout', account })}>
+                              {accountActionLabels.signout()}
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              variant="destructive"
+                              disabled={lastAdmin}
+                              onClick={() => setAction({ kind: 'remove', account })}
+                            >
+                              {accountActionLabels.remove()}
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
+                      {lastAdmin && (
+                        <p className="text-sm text-muted-foreground">
+                          {t('The last administrator cannot be deleted.')}
+                        </p>
+                      )}
+                      <AccountReport key={`${account.id}:${version}`} id={account.id} />
+                    </section>
+                  )}
+                </div>
+              </>
             )}
           </>
         )}
@@ -170,17 +365,62 @@ export default function Admin() {
   )
 }
 
+// The dialogs carry a long email and a password: keep the text left-aligned on narrow screens too.
+const leftHeader = 'place-items-start text-left'
+
+function lastActive(a: Account, now: number) {
+  return a.last_seen_at ? t('Active {when}', { when: relativeTime(a.last_seen_at, now, lang) }) : t('Never active')
+}
+
+function createdOn(a: Account, now: number) {
+  return a.created_at ? t('Created {date}', { date: shortDate(a.created_at, now, lang) }) : ''
+}
+
+/** The role as a quiet tag, then the states that need action. The list shows only the most pressing state. */
+function AccountBadges({ account: a, compact = false }: { account: Account; compact?: boolean }) {
+  const first = attention(a)
+  if (!a.is_admin && !first) return null
+  const states = compact
+    ? first
+      ? [first]
+      : []
+    : (['locked', 'unconfirmed', 'nopassword'] as const).filter((k) => inState(a, k))
+  return (
+    <span className={cn('flex gap-1', compact ? 'shrink-0' : 'flex-wrap')}>
+      {a.is_admin && <Badge variant="secondary">{t('Administrator')}</Badge>}
+      {states.map((k) => (
+        <Badge key={k} variant={k === 'locked' ? 'destructive' : 'warning'}>
+          {k === 'locked' ? t('Locked') : k === 'unconfirmed' ? t('Unconfirmed email') : t('No password')}
+        </Badge>
+      ))}
+    </span>
+  )
+}
+
+const periods: { value: UsagePeriod; label: () => string }[] = [
+  { value: 'month', label: () => t('This month') },
+  { value: 'days30', label: () => t('Last 30 days') },
+  { value: 'all', label: () => t('All time') },
+]
+
 function AccountReport({ id }: { id: string }) {
   const [report, setReport] = useState<Report | null>(null)
   const [failed, setFailed] = useState(false)
+  const [period, setPeriod] = useState<UsagePeriod>('month')
   useEffect(() => {
     const controller = new AbortController()
-    const query = new URLSearchParams({ id, since: String(monthStart(new Date())) })
-    api<Report>(`${accountsURL}/report?${query}`, { signal: controller.signal }).then(setReport, () => {
-      if (!controller.signal.aborted) setFailed(true)
-    })
+    const query = new URLSearchParams({ id, since: String(periodStart(period, new Date())) })
+    api<Report>(`${accountsURL}/report?${query}`, { signal: controller.signal }).then(
+      (r) => {
+        setReport(r)
+        setFailed(false)
+      },
+      () => {
+        if (!controller.signal.aborted) setFailed(true)
+      },
+    )
     return () => controller.abort()
-  }, [id])
+  }, [id, period])
 
   if (!report) {
     return (
@@ -190,23 +430,42 @@ function AccountReport({ id }: { id: string }) {
     )
   }
   const number = new Intl.NumberFormat(lang)
+  const tokens = (n: number) => (
+    <dd className="shrink-0 text-right tabular-nums" title={t('{count} tokens', { count: number.format(n) })}>
+      {t('{count} tokens', { count: compact(n, lang) })}
+    </dd>
+  )
   return (
     <div className="space-y-5 border-t pt-4">
       <section className="space-y-2">
-        <h3 className="font-medium">{t('Usage this month')}</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-medium">{t('AI usage')}</h3>
+          <Segmented
+            label={t('Period')}
+            value={period}
+            onChange={(v) => setPeriod(v as UsagePeriod)}
+            options={periods.map((p) => ({ value: p.value, label: p.label() }))}
+            className="max-w-full flex-none"
+            optionClassName="max-md:min-h-11"
+          />
+        </div>
         {report.models.length ? (
           <dl className="divide-y text-sm">
             {report.models.map((u) => (
               <div key={u.model} className="flex justify-between gap-3 py-2">
                 <dt className="break-all">{u.model}</dt>
-                <dd className="shrink-0 tabular-nums">
-                  {t('{count} tokens', { count: number.format(totalTokens(u)) })}
-                </dd>
+                {tokens(totalTokens(u))}
               </div>
             ))}
+            {report.models.length > 1 && (
+              <div className="flex justify-between gap-3 py-2 font-medium">
+                <dt>{t('Total')}</dt>
+                {tokens(report.models.reduce((n, u) => n + totalTokens(u), 0))}
+              </div>
+            )}
           </dl>
         ) : (
-          <p className="text-sm text-muted-foreground">{t('No AI requests this month.')}</p>
+          <p className="text-sm text-muted-foreground">{t('No AI requests in this period.')}</p>
         )}
       </section>
       <section className="space-y-2">
@@ -217,15 +476,27 @@ function AccountReport({ id }: { id: string }) {
               <div key={p.id} className="flex justify-between gap-3 py-2">
                 <dt className="break-all">
                   {p.name}
-                  {p.trashed && (
-                    <Badge className="ml-2" variant="secondary">
-                      {t('In the trash')}
-                    </Badge>
-                  )}
+                  {p.trashed && <span className="ml-1.5 text-muted-foreground">{t('(in trash)')}</span>}
                 </dt>
-                <dd className="shrink-0 tabular-nums">{t('{count} bytes', { count: number.format(p.bytes) })}</dd>
+                <dd
+                  className="shrink-0 text-right tabular-nums"
+                  title={t('{count} bytes', { count: number.format(p.bytes) })}
+                >
+                  {formatBytes(p.bytes, lang)}
+                </dd>
               </div>
             ))}
+            {report.projects.length > 1 && (
+              <div className="flex justify-between gap-3 py-2 font-medium">
+                <dt>{t('Total')}</dt>
+                <dd className="shrink-0 text-right tabular-nums">
+                  {formatBytes(
+                    report.projects.reduce((n, p) => n + p.bytes, 0),
+                    lang,
+                  )}
+                </dd>
+              </div>
+            )}
           </dl>
         ) : (
           <p className="text-sm text-muted-foreground">{t('This account has no projects.')}</p>
@@ -233,6 +504,23 @@ function AccountReport({ id }: { id: string }) {
       </section>
     </div>
   )
+}
+
+function successText(action: Action, newEmail: string) {
+  switch (action.kind) {
+    case 'unlock':
+      return t('Lockout cleared for {email}', { email: action.account.email })
+    case 'signout':
+      return t('Sessions ended for {email}', { email: action.account.email })
+    case 'remove':
+      return t('Account deleted: {email}', { email: action.account.email })
+    case 'rename':
+      return t('Email changed to {email}', { email: newEmail })
+    case 'unlock_all':
+      return t('All lockouts cleared')
+    default:
+      return t('Account administration action completed.')
+  }
 }
 
 function ActionDialog({
@@ -254,6 +542,7 @@ function ActionDialog({
   const [busy, setBusy] = useState(false)
   const [password, setPassword] = useState('')
   const [currentPassword, setCurrentPassword] = useState('')
+  const [target, setTarget] = useState('')
   const needsEmail = action.kind === 'rename' || action.kind === 'add'
   const sensitive =
     action.kind === 'reset' || action.kind === 'rename' || (action.kind === 'remove' && action.account.is_admin)
@@ -310,9 +599,10 @@ function ActionDialog({
         },
       })
       if (result.password) {
+        setTarget(action.kind === 'add' ? email.trim().toLowerCase() : action.account!.email)
         setPassword(result.password)
       } else {
-        toast.success(t('Account administration action completed.'))
+        toast.success(successText(action, email.trim().toLowerCase()))
         done()
       }
     } catch (error) {
@@ -367,28 +657,33 @@ function ActionDialog({
       <AlertDialogContent>
         {password ? (
           <>
-            <AlertDialogHeader>
-              <AlertDialogTitle>{t('Generated password')}</AlertDialogTitle>
+            <AlertDialogHeader className={leftHeader}>
+              <AlertDialogTitle className="[overflow-wrap:anywhere]">
+                {t('New password for {email}', { email: target })}
+              </AlertDialogTitle>
               <AlertDialogDescription>
-                {t('Copy this password before closing. Share it privately with the account holder.')}
+                {t(
+                  'Copy this password before closing. It is shown only once. Share it privately with the account holder.',
+                )}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <Input
               readOnly
+              className="font-mono"
               value={password}
               aria-label={t('Generated password')}
               onFocus={(e) => e.currentTarget.select()}
             />
             <AlertDialogFooter>
-              <Button onClick={copyPassword}>{t('Copy password')}</Button>
               <Button variant="outline" onClick={done}>
                 {t('Done')}
               </Button>
+              <Button onClick={copyPassword}>{t('Copy password')}</Button>
             </AlertDialogFooter>
           </>
         ) : (
           <form onSubmit={submit} className="grid gap-5">
-            <AlertDialogHeader>
+            <AlertDialogHeader className={leftHeader}>
               <AlertDialogTitle>{action.kind === 'remove' ? t('Delete this account?') : title}</AlertDialogTitle>
               <AlertDialogDescription>{description}</AlertDialogDescription>
             </AlertDialogHeader>

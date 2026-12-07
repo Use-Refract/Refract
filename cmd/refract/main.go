@@ -398,7 +398,7 @@ func run(ctx context.Context, opts runOptions) error {
 
 	app := http.NewServeMux()
 	// Every API route goes through the route table and its access check.
-	registerRoutes(&router{mux: app, acc: acc, disableAdmin: authKind == "none" && !loopbackListener(ln.Addr())}, a, pa, ca, asa, ra, pp, login)
+	registerRoutes(&router{mux: app, acc: acc, disableAdmin: authKind == "none"}, a, pa, ca, asa, ra, pp, login)
 	app.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
 	app.Handle("/", web.Handler())
 
