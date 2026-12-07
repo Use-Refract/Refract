@@ -74,10 +74,13 @@ mkdir -p "$TREE"
 # system must satisfy. Configure ignores -Alddlflags on a first run (it has no default yet) and a
 # second full run would derive the relocatable paths twice, so the flag is added to the config.sh
 # the first run wrote, and `Configure -S` regenerates the build files from it.
+# Configure also searches /usr/local whatever the PATH (Homebrew's prefix on Intel Macs): no local
+# include or library paths, and no DBM modules (biber uses none; GDBM_File picked up Homebrew's gdbm).
 (
   cd "$PERLSRC"
   clean sh Configure -des -Dprefix="$P" -Duserelocatableinc -Dman1dir=none -Dman3dir=none \
-    -Dcc=cc -Uusethreads
+    -Dcc=cc -Uusethreads -Dlocincpth=' ' -Dloclibpth=' ' \
+    -Dnoextensions='GDBM_File NDBM_File ODBM_File DB_File'
   if [ "$OS" = Linux ]; then
     sed -i "s/^lddlflags='\(.*\)'\$/lddlflags='\1 -Wl,--as-needed'/" config.sh
     grep -q "^lddlflags='.*-shared.*--as-needed'" config.sh || die "could not add --as-needed to lddlflags: $(grep '^lddlflags' config.sh)"
