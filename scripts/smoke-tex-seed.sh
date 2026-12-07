@@ -137,7 +137,12 @@ for d in "$ROOT"/packaging/tex-seed/documents/*; do
   name=$(basename "${d%.tex}")
   if [ -d "$d" ]; then
     # A folder: main.tex and the files it needs (biblatex documents with their .bib).
-    [ "$OS" = windows ] || [ -x "$DIR/biber/tectonic-biber" ] || fail "$name needs biber: no biber/tectonic-biber in $DIR"
+    # Windows archives have no biber yet: their biblatex documents are skipped, not failed.
+    if [ "$OS" = windows ] && [ ! -x "$DIR/biber/tectonic-biber.exe" ]; then
+      echo "smoke-tex-seed: document $name skipped (no biber in the Windows tools yet)"
+      continue
+    fi
+    [ -x "$DIR/biber/tectonic-biber" ] || [ -x "$DIR/biber/tectonic-biber.exe" ] || fail "$name needs biber: no biber/tectonic-biber in $DIR"
     cp -R "$d" "$WORK/doc-$name"
   else
     mkdir "$WORK/doc-$name"

@@ -155,6 +155,11 @@ if [ -z "${TEX_SEED_DIR:-}" ]; then
   "$STAGE/tectonic$EXE" --version >/dev/null 2>&1 ||
     die "set TEX_SEED_DIR to the output of scripts/build-tex-seed.sh (the $OS-$ARCH Tectonic does not run here to build it)"
   TEX_SEED_DIR=$WORK/tex-seed
+  # The seed's biblatex documents run biber: the one just staged, unless TEX_SEED_BIBER names another.
+  if [ -z "${TEX_SEED_BIBER:-}" ] && [ -x "$STAGE/biber/tectonic-biber" ]; then
+    TEX_SEED_BIBER=$STAGE/biber/tectonic-biber
+    export TEX_SEED_BIBER
+  fi
   "$TOOLS_ROOT/scripts/build-tex-seed.sh" "$STAGE/tectonic$EXE" "$TEX_SEED_DIR"
 fi
 [ -f "$TEX_SEED_DIR/tex-seed/seed.json" ] && [ -f "$TEX_SEED_DIR/licenses/tex/NOTICE.md" ] || die "$TEX_SEED_DIR is not a TeX seed build (scripts/build-tex-seed.sh)"
