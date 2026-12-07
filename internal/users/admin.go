@@ -23,10 +23,17 @@ type AdminAccount struct {
 	HasPassword bool   `json:"has_password"`
 	Verified    bool   `json:"email_verified"`
 	IsAdmin     bool   `json:"is_admin"`
+	Locked      bool   `json:"locked"`
+	CreatedAt   int64  `json:"created_at"`
+	// LastSeen is the latest session activity in Unix seconds, 0 if never.
+	LastSeen int64 `json:"last_seen_at"`
 }
 
 func (s *Service) AdminAccounts(ctx context.Context) ([]AdminAccount, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT id, email, password != '', email_verified_at > 0, is_admin FROM users ORDER BY email`)
+	rows, err := s.DB.QueryContext(ctx, `SELECT u.id, u.email, u.password != '', u.email_verified_at > 0, u.is_admin, COALESCE(u.created_at, 0),
+		COALESCE((SELECT max(last_seen_at) FROM sessions WHERE user_id = u.id), 0),
+		EXISTS (SELECT 1 FROM login_failures f WHERE f.key = 'email:' || u.email AND f.since > ? AND f.count >= ?)
+		FROM users u ORDER BY u.email`, s.now().Add(-failWindow).Unix(), limits["email"])
 	if err != nil {
 		return nil, err
 	}
@@ -34,7 +41,7 @@ func (s *Service) AdminAccounts(ctx context.Context) ([]AdminAccount, error) {
 	out := []AdminAccount{}
 	for rows.Next() {
 		var a AdminAccount
-		if err := rows.Scan(&a.ID, &a.Email, &a.HasPassword, &a.Verified, &a.IsAdmin); err != nil {
+		if err := rows.Scan(&a.ID, &a.Email, &a.HasPassword, &a.Verified, &a.IsAdmin, &a.CreatedAt, &a.LastSeen, &a.Locked); err != nil {
 			return nil, err
 		}
 		out = append(out, a)

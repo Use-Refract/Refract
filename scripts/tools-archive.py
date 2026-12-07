@@ -31,6 +31,8 @@ TARGETS = [
     ("linux", "amd64"),
     ("windows", "amd64"),
 ]
+# The biber files that must be executable (the wrapper Tectonic runs, and the Perl it runs).
+BIBER_EXECUTABLES = ("biber/tectonic-biber", "biber/perl/bin/perl")
 # Targets with no archive, and why. Reported by the release; never advertised.
 GAPS = {
     ("windows", "arm64"): "upstream Tectonic publishes no Windows arm64 build",
@@ -74,6 +76,21 @@ def required(os_name, arch):
         "licenses/tex/NOTICE.md",
     ]
     seed_prefixes = [f"tex-seed/cache/bundles/data/{lock['TECTONIC_BUNDLE_DIGEST']}/", "licenses/tex/"]
+    if os_name in ("darwin", "linux"):
+        # biber 2.17 as a relocatable Perl tree (scripts/build-biber.sh). It is optional at run time
+        # but required here: a release without it would break every biblatex document. Windows
+        # ships the official PAR build in a later change.
+        files += [
+            *BIBER_EXECUTABLES,
+            "biber/perl/bin/biber",
+            "licenses/biber/README.md",
+            "licenses/biber/CPAN-MODULES.txt",
+            "licenses/perl/Copying",
+            "licenses/perl/Artistic",
+        ]
+        seed_prefixes.append("biber/perl/lib/")
+        if os_name == "linux":
+            files += ["licenses/libxml2/Copyright", "licenses/libxslt/Copyright"]
     if os_name == "darwin":
         files += [
             "git/bin/git",
@@ -139,6 +156,28 @@ def components(os_name, arch):
             "license": "various free licences, per file (licenses/tex/NOTICE.md)",
         },
     }
+    if os_name in ("darwin", "linux"):
+        names["biber"] = {
+            "version": lock["BIBER_VERSION"],
+            "source": f"https://github.com/plk/biber/archive/refs/tags/v{lock['BIBER_VERSION']}.tar.gz",
+            "sha256": lock["BIBER_SOURCE_SHA256"],
+            "license": "Artistic-2.0 (with its CPAN modules: licenses/biber/CPAN-MODULES.txt)",
+        }
+        names["perl"] = {
+            "version": lock["PERL_VERSION"],
+            "source": f"https://www.cpan.org/src/5.0/perl-{lock['PERL_VERSION']}.tar.xz",
+            "sha256": lock["PERL_SOURCE_SHA256"],
+            "license": "Artistic-1.0-Perl OR GPL-1.0-or-later",
+        }
+    if os_name == "linux":
+        for name, key, host, license in (("libxml2", "LIBXML2", "libxml2", "MIT"), ("libxslt", "LIBXSLT", "libxslt", "MIT")):
+            version = lock[f"{key}_VERSION"]
+            names[name] = {
+                "version": version,
+                "source": f"https://download.gnome.org/sources/{host}/{version.rpartition('.')[0]}/{host}-{version}.tar.xz",
+                "sha256": lock[f"{key}_SHA256"],
+                "license": license,
+            }
     if os_name == "darwin":
         names["git"] = {
             "version": lock["GIT_VERSION"],
@@ -239,7 +278,7 @@ def check(archive, os_name, arch, prefix="", own=()):
     for folder in prefixes:
         if not any(name.startswith(folder) for name in found):
             problems.append(f"missing {folder}")
-    for rel in files[:3]:
+    for rel in files[:3] + [rel for rel in BIBER_EXECUTABLES if rel in files]:
         if rel in found and not found[rel][1]:
             problems.append(f"{rel} is not executable")
     if os_name == "darwin":
@@ -270,6 +309,7 @@ def check(archive, os_name, arch, prefix="", own=()):
         for rel in sorted(set(listed) - set(found)):
             problems.append(f"manifest lists {rel}, which is not in the archive")
     problems += check_seed_licenses(archive, found, prefix)
+    problems += check_cpan_licenses(archive, found, prefix)
     return problems
 
 
@@ -348,6 +388,36 @@ def check_seed_licenses(archive, found, prefix=""):
             problems.append(f"missing {rel} (a licence of the TeX seed)")
         elif found[rel][0] != digest:
             problems.append(f"{rel} does not match its checksum in tex-seed/seed.json")
+    return problems
+
+
+CPAN_MODULES = "licenses/biber/CPAN-MODULES.txt"
+CPAN_LICENSES = "licenses/biber/cpan/"
+
+
+def check_cpan_licenses(archive, found, prefix=""):
+    """Every CPAN distribution listed in licenses/biber/CPAN-MODULES.txt ("name version licence") has
+    a folder licenses/biber/cpan/<name>-<version>/ with at least one licence or notice file in it
+    (scripts/build-biber.sh writes them)."""
+    if CPAN_MODULES not in found:
+        return []  # reported as missing above
+    with tarfile_or_zip_member(archive, prefix + CPAN_MODULES) as handle:
+        lines = handle.read().decode().splitlines()
+    problems = []
+    listed = 0
+    for line in lines:
+        if not line.strip() or line.startswith("#"):
+            continue
+        parts = line.split()
+        if len(parts) < 3:
+            problems.append(f"{CPAN_MODULES}: cannot read the line {line!r}")
+            continue
+        listed += 1
+        folder = f"{CPAN_LICENSES}{parts[0]}-{parts[1]}/"
+        if not any(name.startswith(folder) for name in found):
+            problems.append(f"no licence text of the CPAN distribution {parts[0]} {parts[1]} in {folder}")
+    if not listed:
+        problems.append(f"{CPAN_MODULES} lists no distribution")
     return problems
 
 

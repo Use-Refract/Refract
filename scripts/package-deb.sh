@@ -21,12 +21,13 @@ mkdir -p "$work/usr/bin" "$work/usr/libexec/refract" "$work/usr/share/doc/refrac
   "$work/usr/share/applications" "$work/usr/share/icons/hicolor/512x512/apps" \
   "$work/usr/share/icons/hicolor/192x192/apps" "$work/usr/lib/systemd/user" "$work/DEBIAN" "$out"
 install -m 755 "$binary" "$work/usr/bin/refract"
-# The tools archive as it is (tectonic, synctex, rg, tex-seed/, licenses/, manifest): modes kept
+# The tools archive as it is (tectonic, synctex, rg, biber/, tex-seed/, licenses/, manifest): modes kept
 # for the executables, nothing writable by group or others.
 tar -xzf "$tools" -C "$work/usr/libexec/refract" --no-same-owner --no-same-permissions
 chmod -R go-w,a+rX "$work/usr/libexec/refract"
 chmod 755 "$work/usr/libexec/refract"
-for tool in tectonic synctex rg; do
+# biber (a Perl tree, optional at run time) is required in the archive: biblatex documents need it.
+for tool in tectonic synctex rg biber/tectonic-biber biber/perl/bin/perl; do
   [ -x "$work/usr/libexec/refract/$tool" ] || { echo "The tools archive has no executable $tool" >&2; exit 1; }
 done
 install -m 644 LICENSE "$work/usr/share/doc/refract/copyright"
@@ -45,10 +46,11 @@ Priority: optional
 Depends: git
 Homepage: https://github.com/Use-Refract/Refract
 Description: Self-hosted LaTeX workspace with an AI assistant
- Refract with its own LaTeX compiler (Tectonic), SyncTeX and ripgrep: no
- LaTeX installation is needed. Start "Refract (browser)" from the applications
- menu, or run refract local, to work on this computer in your browser; your
- projects stay in ~/.local/share/refract. Git comes from the system.
+ Refract with its own LaTeX compiler (Tectonic), SyncTeX, ripgrep and biber
+ (a private Perl tree for biblatex): no LaTeX or Perl installation is
+ needed. Start "Refract (browser)" from the applications menu, or run
+ refract local, to work on this computer in your browser; your projects
+ stay in ~/.local/share/refract. Git comes from the system.
  .
  Also provides refract login (sign in to ChatGPT on this computer) and the
  server commands. A systemd user unit, refract.service, is installed but not

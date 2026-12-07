@@ -47,7 +47,7 @@ type router struct {
 	mux          *http.ServeMux
 	acc          *access.Checker
 	routes       []route
-	disableAdmin bool // no authenticated identity on a non-loopback listener
+	disableAdmin bool // sign-in is off (REFRACT_AUTH=none): one local identity, no account administration
 	// stub, in tests, replaces each handler before it is registered, so the
 	// table can be walked through the real registration and guard.
 	stub func(route) http.HandlerFunc

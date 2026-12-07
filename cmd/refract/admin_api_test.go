@@ -17,8 +17,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ponytojas/Refract/internal/access"
 	"github.com/ponytojas/Refract/internal/ai"
 	"github.com/ponytojas/Refract/internal/auth"
+	"github.com/ponytojas/Refract/internal/store"
 	"github.com/ponytojas/Refract/internal/usage"
 	"github.com/ponytojas/Refract/internal/users"
 )
@@ -304,7 +306,7 @@ type reportedListener struct {
 
 func (l reportedListener) Addr() net.Addr { return l.addr }
 
-func TestAdminWithoutAuthRequiresLoopbackListener(t *testing.T) {
+func TestNoAdminWithoutAuthOnAnyListener(t *testing.T) {
 	t.Setenv("REFRACT_ALLOWED_HOSTS", "localhost")
 	for _, variable := range []string{"REFRACT_MODE", "REFRACT_PROFILE", "REFRACT_SANDBOX", "REFRACT_OUTBOUND"} {
 		t.Setenv(variable, "")
@@ -313,7 +315,7 @@ func TestAdminWithoutAuthRequiresLoopbackListener(t *testing.T) {
 		name string
 		ip   net.IP
 		want int
-	}{{"loopback", net.IPv4(127, 0, 0, 1), http.StatusOK}, {"wildcard", net.IPv4zero, http.StatusNotFound}} {
+	}{{"loopback", net.IPv4(127, 0, 0, 1), http.StatusNotFound}, {"wildcard", net.IPv4zero, http.StatusNotFound}} {
 		t.Run(tc.name, func(t *testing.T) {
 			// The test itself always binds loopback. Only the address
 			// reported to the startup policy changes.
@@ -366,7 +368,7 @@ func TestAdminWithoutAuthRequiresLoopbackListener(t *testing.T) {
 					var me struct {
 						IsAdmin bool `json:"is_admin"`
 					}
-					if err := json.NewDecoder(res.Body).Decode(&me); err != nil || me.IsAdmin != (tc.want == http.StatusOK) {
+					if err := json.NewDecoder(res.Body).Decode(&me); err != nil || me.IsAdmin {
 						t.Errorf("/api/me: is_admin = %v (%v)", me.IsAdmin, err)
 					}
 				} else if res.StatusCode != tc.want {
@@ -471,4 +473,36 @@ func TestOpenSignupDoesNotBootstrapAdmin(t *testing.T) {
 	}
 	member := signInForAdminTest(e, email, "fixture signup password")
 	member.expect(member.do("GET", adminAccountsPath, nil), http.StatusNotFound, "")
+}
+
+// Without sign-in (REFRACT_AUTH=none) there is no account administration: the
+// local identity is not an administrator, even with the role in the database.
+func TestNoAdminWithoutSignIn(t *testing.T) {
+	db, err := store.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if _, err := db.Exec(`INSERT INTO users (id, email, created_at, email_verified_at, is_admin) VALUES ('local', 'local', 1, 1, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	(&api{usage: &usage.Recorder{DB: db}, admin: &adminAPI{}}).routes(&router{mux: mux, acc: &access.Checker{DB: db}, disableAdmin: true})
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mux.ServeHTTP(w, r.WithContext(auth.WithUser(r.Context(), auth.User{ID: "local", Email: "local"})))
+	})
+	for _, route := range []string{"/admin", adminAccountsPath, adminAccountsPath + "/report?id=local&since=0"} {
+		if code := call(t, h, "GET", route, nil); code != http.StatusNotFound {
+			t.Fatalf("GET %s = %d, want 404", route, code)
+		}
+	}
+	if code := call(t, h, "POST", adminAccountsPath, nil); code != http.StatusNotFound {
+		t.Fatalf("POST = %d, want 404", code)
+	}
+	var me struct {
+		IsAdmin bool `json:"is_admin"`
+	}
+	if code := call(t, h, "GET", "/api/me", &me); code != http.StatusOK || me.IsAdmin {
+		t.Fatalf("/api/me = %d, is_admin %v", code, me.IsAdmin)
+	}
 }

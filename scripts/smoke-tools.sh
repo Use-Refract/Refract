@@ -3,7 +3,8 @@
 # entries for the tools and none that could supply a system Git.
 # Usage: scripts/smoke-tools.sh <extracted-dir> <os>   (os: darwin|linux|windows)
 # Runs each tool's --version (synctex: help), checks the executables bring their
-# libraries (macOS: only OS libraries; Linux: static), and for Git creates a
+# libraries (macOS: only OS libraries; Linux: static; biber, a Perl tree on macOS and
+# Linux: only what the system always has, libxml2 and libxslt inside), and for Git creates a
 # project repository and a checkpoint, and reads an HTTPS remote (as Refract's
 # push and pull do), using only the bundled runtime and the environment Refract
 # gives it (internal/tools GitEnv: GIT_CONFIG_NOSYSTEM=1, and on macOS
@@ -11,6 +12,7 @@
 set -eu
 DIR=$(cd "$1" && pwd)
 OS=$2
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
 fail() { echo "smoke: $*" >&2; exit 1; }
 
 EXE=
@@ -47,6 +49,39 @@ case "$OS" in
     for f in tectonic synctex rg; do
       ldd "$DIR/$f" 2>&1 | grep -q -e 'not a dynamic' -e 'statically linked' || fail "$f is not static"
     done
+    ;;
+esac
+
+# biber 2.17 (macOS and Linux): a wrapper around a relocatable Perl tree. It must run with no Perl or
+# other tool on the PATH, find its modules next to itself, and link only what the system always has:
+# in particular no libxml2, libxslt, libz, libthai or OpenSSL, which user systems may lack.
+case "$OS" in
+  darwin | linux)
+    BIBER_VERSION=$(sed -n 's/^BIBER_VERSION=//p' "$ROOT/packaging/tools.lock")
+    got=$(run "$DIR/biber/tectonic-biber" --version 2>&1) || fail "biber does not run: $got"
+    case "$got" in *"biber version: $BIBER_VERSION"*) echo "$got" | head -1 ;; *) fail "biber --version: $got" ;; esac
+    # A run that loads the compiled modules (Text::BibTeX, XML::LibXML, Unicode::Collate ...), not only --version.
+    bt=$(mktemp -d)
+    printf '%s\n' '@book{k, author={A. Author}, title={T}, year={2000}}' >"$bt/in.bib"
+    run "HOME=$bt" "$DIR/biber/tectonic-biber" --tool --output-file="$bt/out.bib" "$bt/in.bib" >"$bt/log" 2>&1 || { cat "$bt/log" >&2; fail "biber --tool failed"; }
+    grep -q 'Author' "$bt/out.bib" || fail "biber --tool wrote no entry"
+    rm -r "$bt"
+    [ -z "$(find "$DIR/biber" -type l)" ] || fail "biber has symbolic links"
+    badlibs=
+    while IFS= read -r f; do
+      if [ "$OS" = darwin ]; then
+        bad=$(otool -L "$f" | tail -n +2 | awk '{print $1}' | grep -v -e '^/usr/lib/' -e '^/System/Library/' || true)
+      else
+        bad=$(ldd "$f" 2>&1 | awk '{print $1}' | grep -v -e '^linux-vdso' -e '^/lib' -e '^/usr/lib' -e '^ld-linux' \
+          -e '^libc\.so' -e '^libm\.so' -e '^libdl\.so' -e '^libpthread\.so' -e '^libcrypt\.so' -e '^libutil\.so' \
+          -e '^libresolv\.so' -e '^librt\.so' -e '^statically$' -e '^not$' || true)
+      fi
+      [ -z "$bad" ] || badlibs="$badlibs
+${f#"$DIR"/}: $bad"
+    done <<LIBS
+$(find "$DIR/biber/perl" -type f \( -name '*.so' -o -name '*.bundle' -o -name '*.dylib' -o -name perl \))
+LIBS
+    [ -z "$badlibs" ] || fail "biber links libraries that are not part of the system:$badlibs"
     ;;
 esac
 

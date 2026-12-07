@@ -328,7 +328,7 @@ func TestCheckSource(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			exists := func(p string) bool { return p == "fonts" || p == "fonts/OpenSans-Regular.ttf" }
-			ws := checkSource("main.tex", c.src, exists)
+			ws := checkSource("main.tex", c.src, exists, false)
 			var kinds []string
 			for _, w := range ws {
 				kinds = append(kinds, w.Kind)
@@ -337,6 +337,17 @@ func TestCheckSource(t *testing.T) {
 				t.Fatalf("kinds = %v, want %v", kinds, c.want)
 			}
 		})
+	}
+}
+
+func TestCheckSourceBiberAvailable(t *testing.T) {
+	src := `\usepackage[style=apa]{biblatex}`
+	if ws := checkSource("main.tex", src, func(string) bool { return false }, true); len(ws) != 0 {
+		t.Errorf("biber is available, got warnings %+v", ws)
+	}
+	ws := checkSource("main.tex", src, func(string) bool { return false }, false)
+	if len(ws) != 1 || ws[0].Kind != "biber" || !strings.Contains(ws[0].Message, "REFRACT_BIBER_BIN") || !strings.Contains(ws[0].Message, "backend=bibtex") {
+		t.Errorf("without biber: %+v", ws)
 	}
 }
 

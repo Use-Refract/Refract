@@ -31,8 +31,10 @@ var shellEscapePackages = []string{"minted", "pythontex", "svg"}
 
 const fontFix = "Put the font files in a fonts/ folder in the project and load them with Path = fonts/, Extension = .otf (or .ttf). Fonts that ship with TeX (Latin Modern etc.) can be loaded by file name."
 
-// Check scans the project's TeX sources for portability problems.
-func Check(dir string) ([]Warning, error) {
+// Check scans the project's TeX sources for portability problems. biber says
+// whether this installation can run biber (an executable from tools.Biber): without it
+// biblatex needs backend=bibtex.
+func Check(dir string, biber bool) ([]Warning, error) {
 	var out []Warning
 	exists := func(rel string) bool {
 		_, err := os.Stat(filepath.Join(dir, filepath.FromSlash(rel)))
@@ -48,14 +50,14 @@ func Check(dir string) ([]Warning, error) {
 		if err != nil {
 			return err
 		}
-		out = append(out, checkSource(rel, string(b), exists)...)
+		out = append(out, checkSource(rel, string(b), exists, biber)...)
 		return nil
 	})
 	return out, err
 }
 
 // exists reports whether a project-relative path exists (used for font Path= checks).
-func checkSource(file, src string, exists func(rel string) bool) []Warning {
+func checkSource(file, src string, exists func(rel string) bool, biber bool) []Warning {
 	src = stripComments(src)
 	var out []Warning
 	add := func(offset int, kind, msg string) {
@@ -80,8 +82,8 @@ func checkSource(file, src string, exists func(rel string) bool) []Warning {
 		for pkg := range strings.SplitSeq(sub(src, m, 2), ",") {
 			pkg = strings.TrimSpace(pkg)
 			switch {
-			case pkg == "biblatex" && !reBibtex.MatchString(sub(src, m, 1)):
-				add(m[0], "biber", `biblatex without backend=bibtex needs biber, which Tectonic does not include. Load it with \usepackage[backend=bibtex]{biblatex}.`)
+			case pkg == "biblatex" && !biber && !reBibtex.MatchString(sub(src, m, 1)):
+				add(m[0], "biber", `biblatex without backend=bibtex needs biber, and this Refract installation does not include it. Reinstall Refract (or ask whoever runs this server to set REFRACT_BIBER_BIN), or load biblatex with \usepackage[backend=bibtex]{biblatex}.`)
 			case slices.Contains(shellEscapePackages, pkg):
 				add(m[0], "shell-escape", pkg+" needs shell escape, which is disabled because compilation runs untrusted. It will not work.")
 			}

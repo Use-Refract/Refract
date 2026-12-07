@@ -26,7 +26,11 @@ sha256_of() {
 # failure (a reset connection isn't retried by --retry alone; the checksum still guards the result).
 fetch() {
   [ -n "$2" ] || die "no checksum pinned for $1"
-  curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$3" "$1" || die "download failed: $1"
+  # --retry-all-errors needs curl 7.71 (the manylinux_2_28 build image has 7.61).
+  retry_all=--retry-all-errors
+  curl --help all 2>/dev/null | grep -q -e '--retry-all-errors' || retry_all=
+  # shellcheck disable=SC2086  # one optional flag
+  curl -fsSL --retry 5 $retry_all --retry-delay 5 -o "$3" "$1" || die "download failed: $1"
   got=$(sha256_of "$3")
   [ "$got" = "$2" ] || die "checksum mismatch for $1 (expected $2, got $got)"
 }
