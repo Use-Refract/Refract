@@ -286,7 +286,7 @@ class ToolsArchiveTests(unittest.TestCase):
                 member = tarfile.TarInfo("./" + rel)
                 member.mode, member.size = mode, len(body)
                 archive.addfile(member, io.BytesIO(body))
-        out = Path(dest) / f"refract_{tag[1:].replace('-', '~')}_{arch}.deb"
+        out = Path(dest) / f"refract_{tools_archive.deb_version(tag)}_{arch}.deb"
         blob = b"!<arch>\n"
         for name, body in (("debian-binary", b"2.0\n"), ("data.tar.xz", data.getvalue())):
             blob += f"{name + '/':<16}{0:<12}{0:<6}{0:<6}{100644:<8}{len(body):<10}`\n".encode() + body + (b"\n" if len(body) % 2 else b"")
@@ -613,6 +613,20 @@ class ToolsArchiveTests(unittest.TestCase):
         self.assertEqual(tools_archive.check_release(dist, "v1.2.3"), ["missing refract-tools-v1.2.3-linux-amd64.tar.gz"])
         self.assertIn("windows-arm64", tools_archive.gaps_text("v1.2.3"))
         self.assertTrue(tools_archive.check(self.root / "none", "windows", "arm64"))
+
+    def test_release_looks_for_the_deb_name_package_deb_writes(self):
+        # package-deb.sh turns only the first hyphen into ~ (sed 's/-/~/').
+        self.assertEqual(tools_archive.deb_version("v1.2.3"), "1.2.3")
+        self.assertEqual(tools_archive.deb_version("v1.2.3-rc-1"), "1.2.3~rc-1")
+        script = (ROOT / "scripts/package-deb.sh").read_text()
+        self.assertIn("""version=$(printf '%s' "${tag#v}" | sed 's/-/~/')""", script)
+        dist = self.root / "dist"
+        dist.mkdir()
+        problems = tools_archive.check_release(dist, "v1.2.3-rc-1")
+        self.assertIn("missing refract_1.2.3~rc-1_amd64.deb", problems)
+        self.fake_deb("v1.2.3-rc-1", "amd64", dist)
+        self.assertEqual(tools_archive.check_package(dist / "refract_1.2.3~rc-1_amd64.deb", "v1.2.3-rc-1", "amd64"), [])
+        self.assertNotIn("missing refract_1.2.3~rc-1_amd64.deb", tools_archive.check_release(dist, "v1.2.3-rc-1"))
 
     def test_pins_live_only_in_tools_lock(self):
         lock = tools_archive.load_lock()

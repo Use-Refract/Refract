@@ -365,6 +365,12 @@ def tarfile_or_zip_member(archive, name):
     raise KeyError(name)
 
 
+def deb_version(tag):
+    """The .deb version of a tag, as package-deb.sh writes it: only the first hyphen becomes ~,
+    so a pre-release sorts before its release (v1.2.3-rc-1 -> 1.2.3~rc-1)."""
+    return tag.removeprefix("v").replace("-", "~", 1)
+
+
 def check_release(dist, tag):
     """Problems of a release's tool archives: each target has a valid archive or a documented gap."""
     problems = []
@@ -375,9 +381,8 @@ def check_release(dist, tag):
             problems.append(f"missing {archive.name}")
             continue
         problems += [f"{archive.name}: {p}" for p in check(archive, os_name, arch)]
-    version = tag[1:].replace("-", "~")
     for arch in ("amd64", "arm64"):
-        for name in (f"refract-{tag}-linux-{arch}.tar.gz", f"refract_{version}_{arch}.deb"):
+        for name in (f"refract-{tag}-linux-{arch}.tar.gz", f"refract_{deb_version(tag)}_{arch}.deb"):
             package = Path(dist) / name
             if not package.is_file():
                 problems.append(f"missing {name}")
