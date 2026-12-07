@@ -1,6 +1,7 @@
 #!/bin/sh
-# Builds the tools archive of one target: tectonic, synctex, rg and, for macOS and
-# Windows, a private Git runtime, with licences and a manifest. Everything
+# Builds the tools archive of one target: tectonic, synctex, rg, biber (macOS and Linux:
+# a relocatable Perl tree) and, for macOS and Windows, a private Git runtime, with licences
+# and a manifest. Everything
 # downloaded is checked against packaging/tools.lock.
 # Usage: scripts/build-tools.sh <os> <arch> <tag> <output-dir>
 #   os: darwin|linux|windows   arch: amd64|arm64   tag: the Refract release tag
@@ -14,6 +15,10 @@
 # every archive carries it. The workflow builds it once, on Linux, and passes it in. When
 # it is unset and the target's Tectonic runs on this host (a local build), the seed is
 # built here with that Tectonic (needs network); a cross build without it fails.
+#
+# BIBER_DIR: the output folder of scripts/build-biber.sh (or build-biber-linux.sh) for this
+# target, holding biber/. Required for macOS and Linux (a release must not lose biblatex support
+# silently); the workflow builds it per target, cached. Windows has no biber yet.
 #
 # The archive is extracted into <exe dir>/../libexec/refract/ (macOS, Linux) or
 # next to the executable (Windows); see packaging/README.md for the layout.
@@ -80,6 +85,28 @@ else
 fi
 mv "$STAGE/synctex$EXE.LICENSE.synctex" "$STAGE/licenses/synctex/LICENSE"
 mv "$STAGE/synctex$EXE.LICENSE.zlib" "$STAGE/licenses/zlib/LICENSE"
+
+# biber: the Perl tree built for this target; its licences go with the other licences.
+case "$OS" in
+  darwin | linux)
+    [ -n "${BIBER_DIR:-}" ] && [ -x "$BIBER_DIR/biber/tectonic-biber" ] ||
+      die "set BIBER_DIR to the output of scripts/build-biber.sh$([ "$OS" = linux ] && echo ' (build-biber-linux.sh)') for $OS-$ARCH"
+    cp -R "$BIBER_DIR/biber" "$STAGE/biber"
+    mkdir -p "$STAGE/licenses"
+    cp -R "$STAGE/biber/licenses/." "$STAGE/licenses/"
+    rm -rf "$STAGE/biber/licenses"
+    # Only when it can run here (the target is this host): proves the tree is not another architecture's.
+    case "$(uname -s)" in
+      Darwin) host_os=darwin ;;
+      Linux) host_os=linux ;;
+      *) host_os= ;;
+    esac
+    if [ "$host_os" = "$OS" ]; then
+      got=$(env -i PATH=/usr/bin:/bin "$STAGE/biber/tectonic-biber" --version 2>&1) || die "the biber tree does not run here: $got"
+      case "$got" in *"biber version: ${BIBER_VERSION}"*) ;; *) die "unexpected biber --version: $got" ;; esac
+    fi
+    ;;
+esac
 
 # Git: private runtime for macOS and Windows; Linux packages depend on the system Git.
 case "$OS" in

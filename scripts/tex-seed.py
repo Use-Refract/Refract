@@ -4,7 +4,8 @@
   tex-seed.py verify <tex-seed dir>        checks seed.json against the files and the repository; prints the bundle URL
 
 Compiles every built-in template (internal/projects/templates/<id>/<lang>) and every
-document in packaging/tex-seed/documents/ with Refract's Tectonic flags and an empty
+document in packaging/tex-seed/documents/ (NAME.tex, or a folder NAME/ with main.tex and its files; the
+biblatex ones run biber, found through TEX_SEED_BIBER) with Refract's Tectonic flags and an empty
 cache, so that the cache ends up holding exactly the bundle files they need. Then it
 writes, under <out>:
 
@@ -166,7 +167,9 @@ def covered_projects():
 
 
 def covered_documents():
-    documents = sorted((SEED_DIR / "documents").glob("*.tex"))
+    """The documents of packaging/tex-seed/documents: NAME.tex (compiled as main.tex), or a folder
+    NAME/ with a main.tex and the files it needs (a .bib for biblatex)."""
+    documents = sorted(p for p in (SEED_DIR / "documents").iterdir() if p.suffix == ".tex" or (p.is_dir() and (p / "main.tex").is_file()))
     if not documents:
         die("no documents in packaging/tex-seed/documents")
     return documents
@@ -403,6 +406,16 @@ def build(tectonic, out, tlpdb, update):
         home.mkdir()
         env = {**os.environ, "TECTONIC_CACHE_DIR": str(cache), "HOME": str(home), "XDG_CACHE_HOME": str(home / ".cache")}
         env.pop("REFRACT_TECTONIC_BUNDLE", None)
+        # Documents that load biblatex run biber through Tectonic, which looks for tectonic-biber on its
+        # PATH. TEX_SEED_BIBER is that executable (the tree of scripts/build-biber.sh); like Refract,
+        # only its folder is added in front, and no other biber is used.
+        biber = os.environ.get("TEX_SEED_BIBER", "")
+        if biber:
+            if Path(biber).name != "tectonic-biber" or not os.access(biber, os.X_OK):
+                die(f"TEX_SEED_BIBER={biber} is not an executable named tectonic-biber")
+            env["PATH"] = str(Path(biber).resolve().parent) + os.pathsep + env.get("PATH", "")
+        elif any(d.is_dir() for d in covered_documents()):
+            die("a document in packaging/tex-seed/documents needs biber: set TEX_SEED_BIBER to a tectonic-biber (scripts/build-biber.sh)")
 
         covers = {"templates": [], "documents": []}
         for label, project, main in covered_projects():
@@ -410,8 +423,11 @@ def build(tectonic, out, tlpdb, update):
             covers["templates"].append(label)
         for document in covered_documents():
             project = work / "docs" / document.stem
-            project.mkdir(parents=True)
-            shutil.copyfile(document, project / "main.tex")
+            if document.is_dir():
+                shutil.copytree(document, project)
+            else:
+                project.mkdir(parents=True)
+                shutil.copyfile(document, project / "main.tex")
             compile_one(tectonic, url, env, f"document {document.stem}", project, "main.tex", work / "projects")
             covers["documents"].append(document.stem)
 

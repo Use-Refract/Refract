@@ -213,7 +213,7 @@ jobs:
           "./$name/$exe" --help
           "./$name/$exe" login --help
       # The .deb as people get it, on a clean runner: apt resolves its Git dependency, Refract finds
-      # its four tools (git from the system, the others in /usr/libexec/refract), and the first PDF
+      # its tools (git from the system, the others, biber included, in /usr/libexec/refract), and the first PDF
       # compiles; the package's own check confirms no maintainer scripts and an unenabled unit.
       - name: Linux .deb runs refract local
         if: matrix.goos == 'linux'
@@ -233,7 +233,7 @@ jobs:
           ok=0
           python3 -I -u scripts/smoke-offline.py http://127.0.0.1:18080 ready &&
             python3 -I -u scripts/smoke-offline.py http://127.0.0.1:18080 first-pdf &&
-            python3 -I -u scripts/smoke-offline.py - tools-log "$RUNNER_TEMP/server.log" tectonic,synctex,rg || ok=1
+            python3 -I -u scripts/smoke-offline.py - tools-log "$RUNNER_TEMP/server.log" tectonic,synctex,rg,biber || ok=1
           if [ "$ok" != 0 ]; then cat "$RUNNER_TEMP/server.log"; exit 1; fi
       # The Windows zip as people get it: extracted, on a runner with no tool in its PATH
       # that Refract could use instead, `refract local` starts, finds its four tools in the

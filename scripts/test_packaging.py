@@ -363,10 +363,11 @@ class ToolsArchiveTests(unittest.TestCase):
                 for member in names.values():
                     self.assertEqual((member.uid, member.gid), (0, 0), member.name)
                     self.assertFalse(member.mode & 0o6022, member.name)
-                for rel in ("tectonic", "synctex", "rg"):
+                for rel in ("tectonic", "synctex", "rg", "biber/tectonic-biber", "biber/perl/bin/perl"):
                     self.assertEqual(names[f"./usr/libexec/refract/{rel}"].mode, 0o755, rel)
                 self.assertEqual(names["./usr/libexec/refract"].mode, 0o755)
-                for rel in ("tex-seed/seed.json", "tools-manifest.json", "licenses/ripgrep/COPYING"):
+                for rel in ("tex-seed/seed.json", "tools-manifest.json", "licenses/ripgrep/COPYING", "biber/perl/lib/x",
+                            "licenses/biber/CPAN-MODULES.txt", "licenses/libxml2/Copyright"):
                     self.assertIn(f"./usr/libexec/refract/{rel}", names)
                 self.assertFalse([n for n in names if "/git/" in n], "the Linux package uses the system Git")
                 for rel in ("usr/share/applications/refract.desktop", "usr/share/icons/hicolor/512x512/apps/refract.png",
@@ -462,6 +463,37 @@ class ToolsArchiveTests(unittest.TestCase):
         linux, _ = tools_archive.required("linux", "amd64")
         self.assertFalse([rel for rel in linux if rel.startswith("git/")], "Linux packages depend on the system Git")
 
+    def test_biber_is_required_on_macos_and_linux_but_not_yet_on_windows(self):
+        lock = tools_archive.load_lock()
+        for os_name in ("darwin", "linux"):
+            files, prefixes = tools_archive.required(os_name, "amd64")
+            for rel in ("biber/tectonic-biber", "biber/perl/bin/perl", "biber/perl/bin/biber",
+                        "licenses/biber/CPAN-MODULES.txt", "licenses/perl/Copying"):
+                self.assertIn(rel, files, (os_name, rel))
+            self.assertIn("biber/perl/lib/", prefixes)
+        # Linux carries libxml2 and libxslt statically: their licences ship, macOS uses the system's.
+        linux, _ = tools_archive.required("linux", "arm64")
+        mac, _ = tools_archive.required("darwin", "arm64")
+        self.assertIn("licenses/libxml2/Copyright", linux)
+        self.assertNotIn("licenses/libxml2/Copyright", mac)
+        win, _ = tools_archive.required("windows", "amd64")
+        self.assertFalse([rel for rel in win if rel.startswith(("biber/", "licenses/biber/"))])
+        components = tools_archive.components("linux", "amd64")
+        self.assertEqual(components["biber"]["version"], lock["BIBER_VERSION"])
+        self.assertEqual(components["biber"]["sha256"], lock["BIBER_SOURCE_SHA256"])
+        self.assertEqual(components["perl"]["sha256"], lock["PERL_SOURCE_SHA256"])
+        self.assertEqual(components["libxml2"]["sha256"], lock["LIBXML2_SHA256"])
+        self.assertIn(f"/libxslt/{lock['LIBXSLT_VERSION'].rpartition('.')[0]}/", components["libxslt"]["source"])
+        self.assertNotIn("libxml2", tools_archive.components("darwin", "amd64"))
+        self.assertNotIn("biber", tools_archive.components("windows", "amd64"))
+
+    def test_biber_wrapper_and_perl_must_be_executable(self):
+        for rel in ("biber/tectonic-biber", "biber/perl/bin/perl"):
+            stage = self.stage("linux", "amd64")
+            (stage / rel).chmod(0o644)
+            problems = tools_archive.check(self.pack(stage, "linux", "amd64"), "linux", "amd64")
+            self.assertIn(f"{rel} is not executable", problems)
+
     def test_missing_tool_licence_or_manifest_fails(self):
         for os_name, arch, skip in (
             ("darwin", "arm64", "synctex"),
@@ -471,6 +503,12 @@ class ToolsArchiveTests(unittest.TestCase):
             ("darwin", "amd64", "licenses/git/SOURCE-OFFER.txt"),
             ("linux", "amd64", "rg"),
             ("linux", "arm64", "licenses/ripgrep/COPYING"),
+            ("linux", "amd64", "biber/tectonic-biber"),
+            ("linux", "arm64", "biber/perl/bin/perl"),
+            ("darwin", "arm64", "biber/perl/bin/biber"),
+            ("darwin", "amd64", "licenses/biber/CPAN-MODULES.txt"),
+            ("linux", "amd64", "licenses/libxml2/Copyright"),
+            ("linux", "arm64", "licenses/perl/Copying"),
             ("windows", "amd64", "git/usr/bin/sh.exe"),
             ("windows", "amd64", "tectonic.exe"),
             ("linux", "amd64", "tex-seed/seed.json"),
@@ -640,6 +678,9 @@ class ToolsArchiveTests(unittest.TestCase):
             "scripts/build-tools.sh",
             "scripts/build-synctex.sh",
             "scripts/build-git-macos.sh",
+            "scripts/build-biber.sh",
+            "scripts/build-biber-linux.sh",
+            ".github/actions/biber/action.yml",
             "scripts/smoke-tools.sh",
             ".github/workflows/release.yml",
             ".github/workflows/tools.yml",
@@ -654,7 +695,7 @@ class ToolsArchiveTests(unittest.TestCase):
             for literal in literals:
                 self.assertNotIn(literal, text, f"{name} hardcodes {literal}")
         self.assertIn("packaging/tools.lock", (ROOT / "Dockerfile").read_text())
-        for name in ("install-tex-tools.sh", "build-tools.sh", "build-synctex.sh", "build-git-macos.sh"):
+        for name in ("install-tex-tools.sh", "build-tools.sh", "build-synctex.sh", "build-git-macos.sh", "build-biber.sh", "build-biber-linux.sh"):
             self.assertIn("tools-common.sh", (ROOT / "scripts" / name).read_text())
         self.assertIn("packaging/tools.lock", (ROOT / "scripts/tools-common.sh").read_text())
 
@@ -698,6 +739,14 @@ class ToolsArchiveTests(unittest.TestCase):
         self.assertTrue(overrides)
         documents = {p.stem for p in (ROOT / "packaging/tex-seed/documents").glob("*.tex")}
         self.assertEqual(documents, {"blank-10pt", "blank-12pt", "common"})
+        # Folders hold a document with its files: the biblatex ones, with their .bib.
+        folders = {p.name for p in (ROOT / "packaging/tex-seed/documents").iterdir() if p.is_dir()}
+        self.assertEqual(folders, {"biblatex", "biblatex-numeric"})
+        for name in folders:
+            for rel in ("main.tex", "refs.bib"):
+                self.assertTrue((ROOT / "packaging/tex-seed/documents" / name / rel).is_file(), f"{name}/{rel}")
+        self.assertEqual([d.stem for d in tex_seed.covered_documents()],
+                         ["biblatex", "biblatex-numeric", "blank-10pt", "blank-12pt", "common"])
         labels = [label for label, _, _ in tex_seed.covered_projects()]
         self.assertIn("article/en", labels)
         self.assertEqual(len(labels), len(set(labels)))
@@ -799,7 +848,7 @@ class ToolsArchiveTests(unittest.TestCase):
 
     def test_tools_workflow_builds_and_smokes_the_seed(self):
         tools = (ROOT / ".github/workflows/tools.yml").read_text()
-        for phrase in ("seed:", "needs: seed", "TEX_SEED_DIR", "smoke-tex-seed.sh", "name: tex-seed",
+        for phrase in ("seed:", "needs: [seed, biber]", "TEX_SEED_BIBER", "BIBER_DIR", "./.github/actions/biber", "TEX_SEED_DIR", "smoke-tex-seed.sh", "name: tex-seed",
                        "internal/projects/templates/**", "packaging/tex-seed/**", "scripts/*tex-seed*",
                        "smoke-offline.sh"):
             self.assertIn(phrase, tools)
