@@ -1,5 +1,5 @@
-# Builds the pinned tool archives (Tectonic, SyncTeX, ripgrep, the TeX seed and, for
-# macOS and Windows, a private Git runtime) for every target and smoke-tests each one.
+# Builds the pinned tool archives (Tectonic, SyncTeX, ripgrep, the TeX seed, biber for macOS and
+# Linux and, for macOS and Windows, a private Git runtime) for every target and smoke-tests each one.
 # Pins and checksums: packaging/tools.lock. Called by release.yml for every tag;
 # also runs when the pins or the build scripts change, and on demand.
 name: tools
@@ -27,6 +27,8 @@ on:
       - scripts/*tex-seed*
       - internal/projects/templates/**
       - packaging/tex-seed/**
+      - packaging/biber/**
+      - .github/actions/biber/**
       - .github/workflows/tools.yml
 
 permissions:
@@ -39,11 +41,21 @@ jobs:
   # The TeX seed (the bundle files the built-in templates need, plus licences) is the
   # same for every target: built once, with the pinned Linux Tectonic, and checked
   # against the committed packaging/tex-seed/files.txt.
+  # The biblatex documents of the seed run biber through Tectonic, so it needs the Linux amd64 tree
+  # (restored from the cache the biber job just saved).
   seed:
+    needs: biber
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - id: biber
+        uses: ./.github/actions/biber
+        with:
+          os: linux
+          arch: amd64
       - name: Build the TeX seed
+        env:
+          TEX_SEED_BIBER: ${{ steps.biber.outputs.dir }}/biber/tectonic-biber
         run: |
           TOOLS_ROOT=$PWD . scripts/tools-common.sh
           fetch "https://github.com/tectonic-typesetting/tectonic/releases/download/tectonic%40${TECTONIC_VERSION}/tectonic-${TECTONIC_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
@@ -56,8 +68,34 @@ jobs:
           name: tex-seed
           path: ${{ runner.temp }}/seed
 
+  # biber 2.17 as a Perl tree, per target, on a runner of the target's own architecture. It takes
+  # a while (it builds Perl), so it is cached on everything that decides its content
+  # (.github/actions/biber); most runs restore it. Windows has no biber yet.
+  biber:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, os: darwin, arch: arm64 }
+          - { runner: macos-15-intel, os: darwin, arch: amd64 }
+          - { runner: ubuntu-24.04-arm, os: linux, arch: arm64 }
+          - { runner: ubuntu-latest, os: linux, arch: amd64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - id: biber
+        uses: ./.github/actions/biber
+        with:
+          os: ${{ matrix.os }}
+          arch: ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: biber-${{ matrix.os }}-${{ matrix.arch }}
+          path: ${{ steps.biber.outputs.archive }}
+
   build:
-    needs: seed
+    needs: [seed, biber]
     strategy:
       fail-fast: false
       matrix:
@@ -75,9 +113,21 @@ jobs:
         with:
           name: tex-seed
           path: tex-seed-build
+      - uses: actions/download-artifact@v8
+        if: ${{ matrix.os == 'darwin' || matrix.os == 'linux' }}
+        with:
+          name: biber-${{ matrix.os }}-${{ matrix.arch }}
+          path: biber-archive
+      # The artifact is the tar.gz of biber/ (an artifact would lose the executable bits of a folder).
+      - name: Extract biber
+        if: ${{ matrix.os == 'darwin' || matrix.os == 'linux' }}
+        run: |
+          mkdir biber-build
+          tar -xzf biber-archive/biber-*.tar.gz -C biber-build
       - name: Build tools archive
         env:
           TEX_SEED_DIR: ${{ github.workspace }}/tex-seed-build
+          BIBER_DIR: ${{ github.workspace }}/biber-build
         run: scripts/build-tools.sh '${{ matrix.os }}' '${{ matrix.arch }}' "$TAG" dist
       - uses: actions/upload-artifact@v7
         with:

@@ -1,0 +1,49 @@
+# The biber 2.17 tree (a relocatable Perl, scripts/build-biber.sh) for one target, built
+# on the runner that matches it and cached by the hash of everything that decides its content.
+# tools.yml builds one per target for the tools archives; ci.yml uses the Linux amd64 one
+# so TestCompileBiblatex runs. Both use the same key, so a cache saved by one serves the other.
+name: Build biber
+description: Restore or build the biber tree of one macOS or Linux target
+inputs:
+  os:
+    description: darwin or linux
+    required: true
+  arch:
+    description: amd64 or arm64 (the runner must have that architecture)
+    required: true
+outputs:
+  archive:
+    description: The tar.gz of the biber/ folder (modes kept)
+    value: ${{ steps.paths.outputs.archive }}
+  dir:
+    description: The folder that holds the extracted biber/ folder
+    value: ${{ steps.paths.outputs.dir }}
+runs:
+  using: composite
+  steps:
+    - id: paths
+      shell: sh
+      run: |
+        echo "archive=$RUNNER_TEMP/biber-${{ inputs.os }}-${{ inputs.arch }}.tar.gz" >> "$GITHUB_OUTPUT"
+        echo "dir=$RUNNER_TEMP/biber-${{ inputs.os }}-${{ inputs.arch }}" >> "$GITHUB_OUTPUT"
+    - id: cache
+      uses: actions/cache@v6
+      with:
+        path: ${{ steps.paths.outputs.archive }}
+        key: biber-${{ inputs.os }}-${{ inputs.arch }}-${{ hashFiles('packaging/tools.lock', 'scripts/tools-common.sh', 'scripts/build-biber.sh', 'scripts/build-biber-linux.sh', 'packaging/biber/**') }}
+    - name: Build biber
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: sh
+      run: |
+        if [ '${{ inputs.os }}' = linux ]; then
+          scripts/build-biber-linux.sh '${{ inputs.arch }}' "$RUNNER_TEMP/biber-build"
+        else
+          scripts/build-biber.sh "$RUNNER_TEMP/biber-build"
+        fi
+        # macOS tar stores extended attributes as ._ entries; COPYFILE_DISABLE keeps them out.
+        COPYFILE_DISABLE=1 tar -czf '${{ steps.paths.outputs.archive }}' -C "$RUNNER_TEMP/biber-build" biber
+    - name: Extract biber
+      shell: sh
+      run: |
+        mkdir -p '${{ steps.paths.outputs.dir }}'
+        tar -xzf '${{ steps.paths.outputs.archive }}' -C '${{ steps.paths.outputs.dir }}'

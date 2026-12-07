@@ -102,7 +102,7 @@ TeamIdentifier as the app. `build-app.sh` runs both (`--release` is left to `not
 `ditto`, submits with `notarytool submit` (printing the submission id at once), waits with `notarytool wait`, prints `notarytool log` when Apple rejects it, staples,
 runs `stapler validate` and `spctl --assess --type execute -vv`, and verifies again.
 
-**No entitlements, no sandbox.** The hardened runtime only needs an entitlement for what it
+**No entitlements in a release, no sandbox.** The hardened runtime only needs an entitlement for what it
 forbids: JIT or unsigned executable memory, DYLD environment variables, loading libraries signed by
 another team, debugging. The Go server, Tectonic (Rust), ripgrep, SyncTeX and Git are ahead-of-time
 compiled and load only system libraries and their own files; the Swift app uses `WKWebView`, whose
@@ -113,6 +113,16 @@ network-server entitlements, is not used: the app starts a server, runs Git and 
 the person's files in their own folders, and reads `~/Library/Application Support/Refract`, which a
 sandbox would forbid or move. If a future tool needs an entitlement (a JIT, say), add a file here
 with the one key and its reason, and have `sign-app.sh` pass it for that file only.
+
+**biber's Perl (ad hoc builds only).** The bundled Perl (`biber/perl/bin/perl`) dlopens its compiled
+modules (`Cwd.bundle`, `List/Util.bundle`, ...), which the hardened runtime's library validation
+allows only when they carry the same Team ID as Perl. With a Developer ID identity `sign-app.sh` signs
+Perl and every module with that one identity, so validation passes and no entitlement is needed. An ad
+hoc signature has no Team ID at all, so Perl dies with "different Team IDs" on its first module (and
+`tectonic-biber --version` exits 1): the ad hoc build therefore gives that one binary, like the app's
+own executable (for Sparkle), `com.apple.security.cs.disable-library-validation`. `verify-app.sh` accepts it
+only there and only without `--release`. CI runs `tectonic-biber --version` and compiles the seed's
+biblatex document with the bundled Tectonic in the zip check, so a build whose biber can't run fails.
 
 ### Maintainer: one-time setup
 

@@ -68,9 +68,10 @@ while IFS= read -r f; do
     printf '%s\n' "$info" | grep -q 'flags=.*runtime' || fail "$f ($arch) lacks the hardened runtime"
     ent=$(codesign -d --entitlements - --xml --arch "$arch" "$f" 2>/dev/null | tr -d '[:space:]')
     if [ -n "$ent" ]; then
-      # The one exception: an ad hoc development build, whose app executable switches library validation
-      # off so that it can load the embedded Sparkle.framework (see sign-app.sh). Never in a release.
-      if [ "$RELEASE" = 0 ] && [ "$f" = "$APP/Contents/MacOS/Refract" ] && \
+      # The only exceptions: an ad hoc development build, whose app executable and bundled Perl switch
+      # library validation off so that they can load the embedded Sparkle.framework and Perl's modules
+      # (see sign-app.sh). Never in a release.
+      if [ "$RELEASE" = 0 ] && { [ "$f" = "$APP/Contents/MacOS/Refract" ] || [ "$f" = "$APP/Contents/Resources/Server/libexec/refract/biber/perl/bin/perl" ]; } && \
          [ "$(printf '%s' "$ent" | grep -o '<key>[^<]*</key>' | tr -d '\n')" = "<key>com.apple.security.cs.disable-library-validation</key>" ] && \
          printf '%s\n' "$info" | grep -q '^Signature=adhoc'; then :
       else

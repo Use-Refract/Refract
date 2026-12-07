@@ -8,6 +8,8 @@
 # Needs network access (the bundle is fetched while compiling) and python3.
 # The TeX Live database is fetched and checked against packaging/tools.lock; set
 # TEX_SEED_TLPDB_XZ to a local copy of it to skip the download (still checked).
+# TEX_SEED_BIBER: a tectonic-biber executable (scripts/build-biber.sh); the biblatex documents
+# need it, and its folder is put on Tectonic's PATH while they compile.
 # shellcheck disable=SC1091,SC2154
 set -eu
 . "$(dirname "$0")/tools-common.sh"

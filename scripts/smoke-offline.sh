@@ -108,7 +108,7 @@ seal "$WORK/install1"
 start "$WORK/install1" "$WORK/server1.log"
 grep -q 'TeX seed ready' "$WORK/server1.log" || { cat "$WORK/server1.log" >&2; fail "the TeX seed was not applied at startup"; }
 SEED_ID=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$TOOLS/tex-seed/seed.json")
-python3 -I -u "$ROOT/scripts/smoke-offline.py" "http://127.0.0.1:$PORT" compile || { cat "$WORK/server1.log" >&2; fail "compile checks failed"; }
+SMOKE_BIBER=1 python3 -I -u "$ROOT/scripts/smoke-offline.py" "http://127.0.0.1:$PORT" compile || { cat "$WORK/server1.log" >&2; fail "compile checks failed"; }
 grep -q "$SEED_ID" "$DATA/tectonic-cache/refract-seed.json" || fail "the cache marker does not name the seed"
 # Tectonic used the cache under the data folder, not one in the profile.
 if [ -e "$HOMEDIR/Library/Caches/Tectonic" ] || [ -e "$HOMEDIR/.cache/Tectonic" ]; then fail "Tectonic made a cache in the home folder"; fi
@@ -149,6 +149,6 @@ grep -Eq '"copied":1,|copied=1 ' "$WORK/server2.log" || { cat "$WORK/server2.log
 
 # 3. The same projects still compile after the update.
 start "$WORK/install2" "$WORK/server3.log"
-python3 -I -u "$ROOT/scripts/smoke-offline.py" "http://127.0.0.1:$PORT" compile || { cat "$WORK/server3.log" >&2; fail "compile checks failed after the update"; }
+SMOKE_BIBER=1 python3 -I -u "$ROOT/scripts/smoke-offline.py" "http://127.0.0.1:$PORT" compile || { cat "$WORK/server3.log" >&2; fail "compile checks failed after the update"; }
 stop
 echo "smoke-offline: ok ($OS)"

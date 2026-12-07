@@ -56,11 +56,27 @@ LLVM_MINGW_SHA256_linux_amd64=e7a15a49a2ea95e9f3d8a9d0cfabe5052a4b10fb4777cc54de
 # the official source (scripts/build-biber.sh). The Perl hash is the one cpan.org publishes
 # in perl-<version>.tar.xz.sha256.txt. Tectonic runs a program called tectonic-biber.
 # Gap: the CPAN modules biber needs are fetched at their latest version from
-# cpan.metacpan.org, not pinned one by one (a cpanfile.snapshot is planned).
+# cpan.metacpan.org, not pinned one by one (a cpanfile.snapshot is planned); only cpanminus,
+# which installs them, is pinned.
 BIBER_VERSION=2.17
 BIBER_SOURCE_SHA256=1ee7efdd8343e982046f2301c1b0dcf09e1f9a997ac86ed1018dcb41d04c9e88
 PERL_VERSION=5.40.5
 PERL_SOURCE_SHA256=1fe6f825b487d26c35aa51a35f52fe494d4cfc77b8051f8b1ee3391bf0289bc6
+# cpanminus installs the CPAN modules; the hash is the one metacpan publishes for the release.
+CPANMINUS_VERSION=1.7049
+CPANMINUS_SHA256=b9ffb88e62a06aa91bd7d5a28ef6bdbb942608aea90e3969aa29b33640035214
+# Linux only: XML::LibXML and XML::LibXSLT link libxml2 and libxslt, which user systems may not
+# have, so they are built here as static libraries (no zlib, lzma, ICU, Python or crypto).
+# Hashes are from download.gnome.org's <name>.sha256sum files. macOS uses the system libxml2.
+LIBXML2_VERSION=2.13.9
+LIBXML2_SHA256=a2c9ae7b770da34860050c309f903221c67830c86e4a7e760692b803df95143a
+LIBXSLT_VERSION=1.1.43
+LIBXSLT_SHA256=5a3d6b383ca5afc235b171118e90f5ff6aa27e9fea3303065231a6d403f0183a
+# Linux builds run in this image (scripts/build-biber-linux.sh): glibc 2.28, so the tree runs on
+# Debian 10+, Ubuntu 20.04+, RHEL 8+. Pinned by digest of the per-architecture repository.
+BIBER_BUILD_IMAGE_linux_amd64=quay.io/pypa/manylinux_2_28_x86_64@sha256:d325f4e0a9735c2dd2f37e20ebd5e3c062ad21de0f33cdb8b932d094662f0c05
+BIBER_BUILD_IMAGE_linux_arm64=quay.io/pypa/manylinux_2_28_aarch64@sha256:30c76996869faa6f490fd7f77ba3f67a87618addce04f32e7c5ce0e012777b46
+BIBER_GLIBC_MAX=2.28
 
 # TeX bundle: the pinned direct URL Tectonic compiles with, and the digest it must
 # report (the Dockerfile, ci.yml and packaging/server/prepare-bundle.sh repeat the

@@ -67,13 +67,19 @@ if [ -n "${TOOLS_ARCHIVE:-}" ]; then
 else
   # Keyed by what the archive is built from, so it is rebuilt when a pin or a build script changes.
   KEY=$(cat "$ROOT/packaging/tools.lock" "$ROOT"/scripts/build-tools.sh "$ROOT"/scripts/build-git-macos.sh \
-    "$ROOT"/scripts/build-synctex.sh "$ROOT"/scripts/tools-common.sh | shasum -a 256 | cut -c1-12)
+    "$ROOT"/scripts/build-synctex.sh "$ROOT"/scripts/build-biber.sh "$ROOT"/packaging/biber/*.patch \
+    "$ROOT"/scripts/tools-common.sh | shasum -a 256 | cut -c1-12)
   CACHE="$BUILD/cache/$KEY-$ARCH"
   TOOLS="$CACHE/refract-tools-v0.0.0-dev-darwin-$ARCH.tar.gz"
   if [ ! -f "$TOOLS" ]; then
     [ "$ARCH" = "$(uname -m | sed 's/x86_64/amd64/')" ] ||
       { echo "error: the $ARCH tools are built on a $ARCH Mac (Git and synctex are compiled); build them there, or set TOOLS_ARCHIVE" >&2; exit 1; }
-    "$ROOT/scripts/build-tools.sh" darwin "$ARCH" v0.0.0-dev "$CACHE"
+    # biber (a Perl tree, built once per key; BIBER_DIR names one already built, as CI does).
+    if [ -z "${BIBER_DIR:-}" ]; then
+      BIBER_DIR="$CACHE/biber-build"
+      [ -x "$BIBER_DIR/biber/tectonic-biber" ] || "$ROOT/scripts/build-biber.sh" "$BIBER_DIR"
+    fi
+    BIBER_DIR="$BIBER_DIR" "$ROOT/scripts/build-tools.sh" darwin "$ARCH" v0.0.0-dev "$CACHE"
   fi
 fi
 [ -f "$TOOLS" ] || { echo "error: no tools archive at $TOOLS" >&2; exit 1; }

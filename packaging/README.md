@@ -63,6 +63,7 @@ required tool or licence (`scripts/tools-archive.py`, also run by the tests). Th
 
 ```
 tectonic  synctex  rg            (.exe on Windows)
+biber/                           macOS and Linux: tectonic-biber and a Perl tree (see "biber")
 git/bin/git                      macOS only
 git/libexec/git-core/            macOS only: the Git helpers (GIT_EXEC_PATH)
 git/share/git-core/templates/    macOS only (GIT_TEMPLATE_DIR)
@@ -103,38 +104,85 @@ lock before use (`scripts/tools-common.sh`).
 | ripgrep (MIT or Unlicense) | official release assets | musl static on Linux |
 | SyncTeX (MIT) | built from the pinned commit of jlaurens/synctex | zlib linked statically; Windows cross-built with llvm-mingw |
 | zlib (Zlib) | pinned release tarball, compiled into SyncTeX | |
+| biber 2.17 (Artistic 2.0), Perl (Artistic or GPL), CPAN modules, libxml2 and libxslt on Linux (MIT) | built from source by `scripts/build-biber.sh` (macOS, Linux) | see "biber" below: only system libraries are linked, checked at build and by the smoke test |
 | Git, macOS (GPLv2, parts LGPL 2.1) | built from the official source tarball, `RUNTIME_PREFIX`, HTTPS through macOS's libcurl, Apple Common Crypto; no OpenSSL, expat, Perl, Python, Tcl or gettext | links only libSystem, libz, libiconv, libcurl and the CoreFoundation and CoreServices frameworks, which macOS provides; the smoke test fails if anything else is linked |
 | Git, Windows (GPLv2 and the MSYS2/MinGW component licences) | MinGit from Git for Windows, unmodified | |
 
-### biber (in progress: the runtime and the build script; archives, Docker and Windows follow)
+### biber
 
-biber is optional. The pinned TeX bundle has biblatex 3.17, which needs **biber 2.17 exactly**,
-and Tectonic runs a program named `tectonic-biber` from its `PATH`, so the tools folder gets a
-folder of its own:
+biber is bundled in the macOS and Linux tools archives (and so in the `.deb` and the Linux tarball),
+and required there: `tools-archive.py` fails an archive without it. At run time it stays optional
+(Refract starts without it). The pinned TeX bundle has biblatex 3.17, which needs **biber 2.17
+exactly**, and Tectonic runs a program named `tectonic-biber` from its `PATH`, so the tools folder
+gets a folder of its own:
 
 ```
 biber/tectonic-biber     a POSIX sh script: execs ./perl/bin/perl ./perl/bin/biber "$@" with PERL5LIB & co. unset
 biber/perl/              Perl 5.40 built with -Duserelocatableinc, plus biber 2.17 and its CPAN modules
-biber/licenses/          Perl's Copying and Artistic, biber's README
+licenses/biber/          biber's README and the Artistic License 2.0 text, CPAN-MODULES.txt (every CPAN distribution in the tree, its version and the licence its META declares), cpan/<name-version>/ (that distribution's own LICENSE/COPYING/Artistic/NOTICE files) and CPAN-LICENSE-GAPS.txt
+licenses/perl/           Perl's Copying and Artistic
+licenses/libxml2/, licenses/libxslt/   (Linux only) their MIT licences
 ```
 
 Only `biber/` goes on Tectonic's `PATH` (and, in the bwrap sandbox, is bound read-only and put
-first on its `PATH`), never the tools folder. Nothing is unpacked or written at run time on
-macOS and Linux (no PAR); Windows will ship the official PAR `.exe` and needs a writable
-`PAR_GLOBAL_TEMP` for it (a seam is marked in `internal/compile/compile.go`).
-`scripts/build-biber.sh <out-dir>` builds the tree for the host (macOS or Linux, on the target
-architecture): Perl and biber are downloaded from the pins in `packaging/tools.lock`
-(`PERL_*`, `BIBER_*`), `packaging/biber/*.patch` is applied to biber (a missing `;` that Perl
-5.40 refuses, and the https stack removed from its requirements, so remote `.bib` files can't be
-fetched and no OpenSSL or CA bundle is involved), and the build fails unless every compiled
-module links only system libraries (on macOS `/usr/lib` and `/System`; on Linux glibc and libz:
-bundling libxml2 and libxslt there is for the Linux archive change). It ends by running the tree
-from another folder with an empty environment.
+first on its `PATH`), never the tools folder. The wrapper uses only shell built-ins, so it runs
+with a `PATH` that holds nothing else. Nothing is unpacked or written at run time on macOS and
+Linux (no PAR); Windows will ship the official PAR `.exe` and needs a writable `PAR_GLOBAL_TEMP`
+for it (a seam is marked in `internal/compile/compile.go`).
+
+**Building.** `scripts/build-biber.sh <out-dir>` builds the tree for the host (macOS or Linux, on
+the target architecture): Perl, biber and cpanminus are downloaded from the pins in
+`packaging/tools.lock` (`PERL_*`, `BIBER_*`, `CPANMINUS_*`), so the machine needs only a compiler,
+`make`, `patch`, `tar`, `xz` and `curl`. `packaging/biber/*.patch` is applied to biber (a missing
+`;` that Perl 5.40 refuses, and the https stack removed from its requirements, so remote `.bib`
+files can't be fetched and no OpenSSL or CA bundle is involved). The build fails unless every
+compiled module links only system libraries, and ends by running the tree from another folder
+with an empty environment. `scripts/smoke-tools.sh` checks the same on the extracted archive
+(plus a `--tool` run that loads the compiled modules and no symbolic links), and
+`scripts/smoke-tex-seed.sh` and `scripts/smoke-offline.sh` compile `biblatex` documents offline.
+
+**Linux: why a glibc 2.28 image, and why libxml2 and libxslt are built here.** Tectonic and ripgrep
+are upstream musl-static builds and synctex is static, so they run anywhere; a Perl tree with
+compiled modules cannot be static, so it must run on the glibc of the user's system. Building on
+the runner (Ubuntu 24.04, glibc 2.39) would make it refuse Debian 12 (2.36) and Ubuntu 22.04
+(2.35); the tools archives would stop being "run on any Linux". A musl build (Alpine, like the
+Docker image) would run only on musl. So `scripts/build-biber-linux.sh <amd64|arm64> <dir>` runs
+`build-biber.sh` in `quay.io/pypa/manylinux_2_28_<arch>`, pinned by digest in the lock
+(`BIBER_BUILD_IMAGE_linux_*`): glibc 2.28 (Debian 10+, Ubuntu 20.04+, RHEL 8+), and the build
+fails if any binary needs a newer glibc symbol (`BIBER_GLIBC_MAX`). The runtime needs only glibc,
+libm, libdl, libpthread and libcrypt (`libcrypt.so.1`, which Debian and Ubuntu always install;
+Perl's `crypt`); XML::LibXML and XML::LibXSLT would otherwise need libxml2 and libxslt, which
+user systems may lack, so the build compiles `LIBXML2_*` and `LIBXSLT_*` (official tarballs,
+checked against the `.sha256sum` files download.gnome.org publishes) as static libraries without
+zlib, lzma, ICU, Python, crypto or plugins, and those modules carry them. The Docker image (Alpine)
+will get its own musl tree in the change that adds biber to the image. macOS links the system's
+`/usr/lib/libxml2` and needs nothing built.
+
+**CI.** `.github/actions/biber` restores or builds the tree for one target and caches it, keyed by
+the hash of `packaging/tools.lock`, `scripts/tools-common.sh`, `scripts/build-biber*.sh` and
+`packaging/biber/**` (so a change to any of them rebuilds it; otherwise it takes seconds). The
+`biber` job of `tools.yml` runs it on the four runners (macOS arm64 and amd64, Linux arm64 and
+amd64) and passes each tree as an artifact (a tar.gz, because artifacts lose executable bits) to
+the `build` job (`BIBER_DIR` for `build-tools.sh`) and, for Linux amd64, to the `seed` job
+(`TEX_SEED_BIBER`, so the seed's biblatex documents compile). `ci.yml` uses the same action and
+key, so `TestCompileBiblatex` runs in the Go tests, with `REFRACT_BIBER_BIN` pointing at it.
+A cold cache takes 20 to 30 minutes (Perl and about 100 CPAN distributions are compiled).
+
+**Size** (arm64, measured): the tree is 83 MB installed on Linux (stripped) and 69 MB on macOS, 19 and 16 MB
+compressed; the Linux arm64 tools archive is 38 MB (`.tar.gz`) and the `.deb` 36 MB.
 
 **Gap:** the CPAN modules biber depends on come from `cpan.metacpan.org` at their current
-versions; only the Perl and biber downloads are pinned by hash. A `cpanfile.snapshot` with a hash
-per distribution is planned. Until then a rebuild is not bit-for-bit reproducible, and the
-licences of those modules are not collected into `licenses/` yet.
+versions; only Perl, biber, cpanminus, libxml2 and libxslt are pinned by hash. A
+`cpanfile.snapshot` with a hash per distribution is planned. Until then a rebuild is not
+bit-for-bit reproducible (`CPAN-MODULES.txt` records what each build contained). The licence texts of
+those modules are shipped: `build-biber.sh` unpacks the exact tarballs cpanm downloaded and copies each
+distribution's LICENSE/LICENCE/COPYING/Artistic/NOTICE files to `licenses/biber/cpan/<name-version>/`.
+A distribution without such a file gets a `NOTICE-from-metadata.txt` with the licence its META declares
+and the copyright/licence section of its main module's documentation; those whose documentation says
+nothing either are named in `CPAN-LICENSE-GAPS.txt` (and the build log). `tools-archive.py check` fails
+an archive in which a distribution of `CPAN-MODULES.txt` has no folder with a file in it. biber's source
+has no licence file (its README states Artistic License 2.0): the standard text, as a CPAN
+distribution of the tree ships it, is `licenses/biber/Artistic-2.0.txt`.
 
 **Licence obligations.** Each archive carries the licence texts under `licenses/`. Git is GPLv2:
 the macOS archive includes the exact source tarball (`licenses/git/source/`) and a source
@@ -179,9 +227,9 @@ manifest and checksums; the release stops when one is missing. The desktop app a
 `Refract.cmd`) because there is no Windows arm64 tools archive (Gaps, above): `refract login` works,
 and `refract local` needs Tectonic, SyncTeX, ripgrep and Git installed and on the `PATH`.
 
-**Linux packages (#59).** Both carry Tectonic, SyncTeX, ripgrep, the TeX seed, the licences and the manifest
-of `refract-tools-<tag>-linux-<arch>.tar.gz` (all static: musl builds), but no Git: the Linux tools archive has
-none by design.
+**Linux packages (#59).** Both carry Tectonic, SyncTeX, ripgrep (static musl builds), biber (a glibc 2.28 Perl tree,
+see "biber"), the TeX seed, the licences and the manifest of `refract-tools-<tag>-linux-<arch>.tar.gz`, but no Git:
+the Linux tools archive has none by design.
 
 - `refract_<version>_<arch>.deb` (`scripts/package-deb.sh`): `/usr/bin/refract` and `/usr/libexec/refract/`
   (the folder `internal/tools` resolves from `/usr/bin/refract`), `Depends: git`, the launcher
@@ -199,7 +247,7 @@ The `linux-package` job of `release.yml` builds both from the build job's CLI ta
 checksum, executable bits, root ownership, no group or other write access); the release stops when one is
 missing. The `cli-smoke` job installs the `.deb` on a clean Ubuntu runner (apt pulls Git), starts
 `refract local --no-browser`, compiles a first PDF and checks the startup log shows `source=bundled` for
-`tectonic`, `synctex` and `rg`. On `linux/amd64` the `smoke` job of `tools.yml` runs the offline smoke test in an
+`tectonic`, `synctex`, `rg` and `biber`. On `linux/amd64` the `smoke` job of `tools.yml` runs the offline smoke test in an
 Ubuntu 24.04 container, because it hangs on the hosted runner itself.
 
 The macOS app (#66, `macos/`) unpacks one into `Refract.app/Contents/Resources/Server/libexec/refract/`
@@ -251,13 +299,15 @@ In CI the `seed` job of `tools.yml` builds it once with the pinned Linux Tectoni
 check (`tools-archive.py check`) requires every licence file `seed.json` lists, with its checksum.
 
 **Coverage.** The five built-in templates (article, beamer, cv, letter, thesis) in English and Spanish
-(10 projects) and three documents: `blank-10pt`, `blank-12pt` (a bare `article` at those sizes) and
+(10 projects) and five documents: `blank-10pt`, `blank-12pt` (a bare `article` at those sizes),
 `common` (`amsmath`, `amsthm`, `graphicx`, `booktabs`, `xcolor`, `tikz`, `siunitx`, `listings`,
-`natbib`, `hyperref`, `cleveref`, `lmodern`, T1). A document that needs another package downloads it
+`natbib`, `hyperref`, `cleveref`, `lmodern`, T1) and two `biblatex` documents, `biblatex`
+(`style=authoryear`) and `biblatex-numeric` (the default style), each a folder with `main.tex` and
+`refs.bib` that runs biber (`TEX_SEED_BIBER`, see "biber"). A document that needs another package downloads it
 as before when there is a network; the seed does not make that fail.
 
-**Size.** Measured with Tectonic 0.17.0: 525 bundle files plus the 4.9 MB index, 25 MB on disk
-(527 files), 7.7 MB compressed (`tar.gz` of `tex-seed/` and `licenses/tex/`), the same in every
+**Size.** Measured with Tectonic 0.17.0: 548 bundle files plus the 4.9 MB index, 26 MB on disk
+(550 files), 8.2 MB compressed (`tar.gz` of `tex-seed/` and `licenses/tex/`), the same in every
 archive.
 
 **Use.** `refract local` (internal/compile/seed.go, cmd/refract/texseed.go) finds the seed with

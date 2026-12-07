@@ -110,10 +110,11 @@ compile() { # label dir
   mkdir "$proj/.out"
   log=$proj/.out/tectonic.log
   # The runtime finds nothing it should not: a fresh home, the seed as the only cache. Windows
-  # keeps its environment (Tectonic needs the user's known folders there).
+  # keeps its environment (Tectonic needs the user's known folders there). Like Refract, only
+  # the bundled biber folder is on Tectonic's PATH (biblatex documents run tectonic-biber).
   case "$OS" in
     windows) TENV="env" ;;
-    *) TENV="env -i PATH=/nonexistent" ;;
+    *) TENV="env -i PATH=$DIR/biber" ;;
   esac
   # shellcheck disable=SC2086
   (cd "$proj" && offline $TENV "HOME=$HOMEDIR" "TECTONIC_CACHE_DIR=$CACHE" \
@@ -132,11 +133,29 @@ compile() { # label dir
 for t in "$ROOT"/internal/projects/templates/*/*/; do
   compile "$(basename "$(dirname "$t")")/$(basename "$t")" "$t"
 done
-for d in "$ROOT"/packaging/tex-seed/documents/*.tex; do
-  doc=$WORK/doc-$(basename "$d" .tex)
-  mkdir "$doc"
-  cp "$d" "$doc/main.tex"
-  compile "document $(basename "$d" .tex)" "$doc"
+for d in "$ROOT"/packaging/tex-seed/documents/*; do
+  name=$(basename "${d%.tex}")
+  if [ -d "$d" ]; then
+    # A folder: main.tex and the files it needs (biblatex documents with their .bib).
+    # Windows archives have no biber yet: their biblatex documents are skipped, not failed.
+    if [ "$OS" = windows ] && [ ! -x "$DIR/biber/tectonic-biber.exe" ]; then
+      echo "smoke-tex-seed: document $name skipped (no biber in the Windows tools yet)"
+      continue
+    fi
+    [ -x "$DIR/biber/tectonic-biber" ] || [ -x "$DIR/biber/tectonic-biber.exe" ] || fail "$name needs biber: no biber/tectonic-biber in $DIR"
+    cp -R "$d" "$WORK/doc-$name"
+  else
+    mkdir "$WORK/doc-$name"
+    cp "$d" "$WORK/doc-$name/main.tex"
+  fi
+  compile "document $name" "$WORK/doc-$name"
+  # The biblatex documents must have a resolved bibliography: biber ran and nothing is undefined.
+  case "$name" in biblatex*)
+    proj=$WORK/projects/$(printf %s "document $name" | tr -c 'A-Za-z0-9\n' -)
+    grep -q 'Output to main.bbl' "$proj/.out/main.blg" 2>/dev/null || grep -q 'tectonic-biber' "$proj/.out/tectonic.log" || fail "$name: biber did not run"
+    if grep -q -e 'undefined' -e 'Please (re)run Biber' "$proj/.out/main.log" 2>/dev/null; then fail "$name: citations are undefined"; fi
+    ;;
+  esac
 done
 
 # SyncTeX round trip on the blank-10pt document.

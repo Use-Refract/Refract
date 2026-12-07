@@ -23,7 +23,7 @@ env:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -40,6 +40,15 @@ jobs:
         run: |
           scripts/install-tex-tools.sh "$RUNNER_TEMP/bin"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      # TestCompileBiblatex needs the biber 2.17 that Refract bundles (a Perl tree, cached by hash of its
+      # build inputs and shared with tools.yml; a cache miss builds it once, in the pinned image).
+      - id: biber
+        uses: ./.github/actions/biber
+        with:
+          os: linux
+          arch: amd64
+      - name: Point the tests at biber
+        run: echo "REFRACT_BIBER_BIN=${{ steps.biber.outputs.dir }}/biber/tectonic-biber" >> "$GITHUB_ENV"
       # The sandbox tests need bubblewrap and unprivileged user namespaces, which
       # Ubuntu's runners restrict through AppArmor. REFRACT_TEST_SANDBOX=1 makes
       # a missing tool fail those tests instead of skipping them.
