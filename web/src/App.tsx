@@ -13,11 +13,9 @@ import { getOverlay, setOverlay, useCommands } from '@/lib/commands'
 import { setTheme } from '@/lib/theme'
 import { t } from '@/lib/i18n'
 import { FolderOpen, Keyboard, Monitor, Moon, Settings, Sun } from 'lucide-react'
-// The project view carries the editor, the PDF viewer and the assistant: loaded
-// on its own, so the project list (and sign-in) open quickly.
-const loadWorkspace = () => import('./Workspace')
+import { loadAdmin, loadWorkspace } from './pages'
 const Workspace = lazy(loadWorkspace)
-const Admin = lazy(() => import('./Admin'))
+const Admin = lazy(loadAdmin)
 import { navigate, usePath } from '@/lib/router'
 
 export default function App() {

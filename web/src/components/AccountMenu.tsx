@@ -28,6 +28,7 @@ import { api, type Allowance, type ChatGPTStatus, type Model, type ModelUsage } 
 import { openSettings } from '@/lib/prefs'
 import { setTheme, useTheme, type Theme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
+import { loadAdmin } from '@/pages'
 import { lang, t } from '@/lib/i18n'
 import { allowanceLeft, compact, modelLabel, ownUsage, renewalDate, totalTokens } from '@/lib/usage'
 import { useMonthUsage } from './useMonthUsage'
@@ -58,6 +59,10 @@ export default function AccountMenu({ status, compact }: { status: ChatGPTStatus
   const local = !me || me.email === 'local'
   const email = !local ? me.email : status?.status.signed_in ? status.status.email : undefined
   const [open, setOpen] = useState(false)
+  // Administrators reach their page from this menu: fetch its code now, so opening it doesn't show an empty screen.
+  useEffect(() => {
+    if (me?.is_admin) void loadAdmin().catch(() => {})
+  }, [me?.is_admin])
   const { usage, allowance, error, retry, models } = useMonthUsage(open)
   const own = usage && ownUsage(usage)
   return (

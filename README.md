@@ -530,7 +530,9 @@ Replace the version and architecture with those of your download. Install a newe
 
 **Windows and other Linux distributions:** download the `.zip` or `.tar.gz` for your system from [Releases](https://github.com/Use-Refract/Refract/releases), extract it and run `refract.exe login` (Windows) or `./refract login` (Linux) from the extracted directory. You can also place the executable in a directory on your `PATH`.
 
-Each new release includes WinGet manifests for the Windows zip archives. These are prepared for submission to Microsoft's community repository; `winget install --id ponytojas.Refract --exact` becomes available after Microsoft accepts a submission. See [packaging maintenance](packaging/README.md) for validation and publication.
+The Windows x64 zip also carries Tectonic, SyncTeX, ripgrep, a private Git and the TeX seed beside `refract.exe`: extract it into a folder of your own and double-click `Refract.cmd` (it runs `refract local`: a local instance, no sign-in, projects in `%LocalAppData%\Refract`; close the window to stop it). Keep the files together, since Refract finds its tools in the folder of `refract.exe`; it needs no Git, LaTeX or package manager installed. The Windows arm64 zip is only the CLI (`refract login`), because Tectonic has no Windows arm64 build: `refract local` there needs Tectonic, SyncTeX, ripgrep and Git on your `PATH`.
+
+Each new release includes WinGet manifests for the Windows zip archives (which keep the `refract-<version>-windows-<arch>/refract.exe` path). These are prepared for submission to Microsoft's community repository; `winget install --id ponytojas.Refract --exact` becomes available after Microsoft accepts a submission. See [packaging maintenance](packaging/README.md) for validation and publication.
 
 ### API keys and local models
 
