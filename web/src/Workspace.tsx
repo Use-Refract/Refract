@@ -1292,9 +1292,17 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
                   )}
                   <DropdownMenuSub>
                     <DropdownMenuSubTrigger>
-                      <SpellCheck /> {t('Spelling language')}
+                      <SpellCheck /> {t('Document language')}
                     </DropdownMenuSubTrigger>
-                    <DropdownMenuSubContent className="w-56">
+                    <DropdownMenuSubContent className="w-60">
+                      <DropdownMenuGroup>
+                        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+                          {t(
+                            "Sets the editor's language hint. Spellcheck uses your browser's or system's dictionaries.",
+                          )}
+                        </DropdownMenuLabel>
+                      </DropdownMenuGroup>
+                      <DropdownMenuSeparator />
                       <DropdownMenuRadioGroup
                         value={spellOverride}
                         onValueChange={(v) => {

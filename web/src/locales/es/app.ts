@@ -27,8 +27,8 @@ export default {
   Large: 'Grande',
   'Word wrap': 'Ajuste de línea',
   Spellcheck: 'Corrector ortográfico',
-  "Underline misspelled words with your browser's spellchecker. LaTeX commands, math, comments and code are skipped. Set the language per project from the project menu.":
-    'Subraya las palabras mal escritas con el corrector de tu navegador. Se omiten los comandos de LaTeX, las fórmulas, los comentarios y el código. El idioma se elige por proyecto en el menú del proyecto.',
+  "Underline misspelled words with your browser's spellchecker. LaTeX commands, math, comments and code are skipped. Dictionaries come from your browser or system settings.":
+    'Subraya las palabras mal escritas con el corrector de tu navegador. Se omiten los comandos de LaTeX, las fórmulas, los comentarios y el código. Los diccionarios dependen de los ajustes de tu navegador o sistema.',
   'Sticky scroll': 'Encabezados fijos',
   'Keep enclosing sections and environments visible at the top of the editor while scrolling.':
     'Muestra arriba las secciones y los entornos que contienen el código visible al desplazarte.',

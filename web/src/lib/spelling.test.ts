@@ -67,7 +67,10 @@ test('ranges are sorted, merged and in bounds', () => {
 
 test('babel: the last known language is the main one', () => {
   assert.equal(detectLanguage(String.raw`\usepackage[english,spanish]{babel}`), 'es')
-  assert.equal(detectLanguage(String.raw`\usepackage[main=french,english]{babel}`), 'en')
+  assert.equal(detectLanguage(String.raw`\usepackage[main=french,english]{babel}`), 'fr')
+  assert.equal(detectLanguage(String.raw`\usepackage[main=spanish,english]{babel}`), 'es')
+  assert.equal(detectLanguage(String.raw`\usepackage[english,main=spanish]{babel}`), 'es')
+  assert.equal(detectLanguage(String.raw`\usepackage[main=spanish,english]{babel}\setmainlanguage{german}`), 'de')
   assert.equal(detectLanguage(String.raw`\usepackage[ngerman]{babel}`), 'de')
   assert.equal(detectLanguage(String.raw`\usepackage[brazil]{babel}`), 'pt-BR')
 })
@@ -95,4 +98,13 @@ test('language names and resolution order', () => {
   assert.equal(resolveSpellLanguage('', 'es', 'en'), 'es')
   assert.equal(resolveSpellLanguage('', undefined, 'en'), 'en')
   assert.equal(resolveSpellLanguage('', undefined, ''), 'en')
+})
+
+test('an unfinished \\[, \\( or math environment only excludes itself, so the text below stays checked', () => {
+  for (const open of [String.raw`\[ x = `, String.raw`\( x = `, String.raw`\begin{equation} x = `]) {
+    const text = `Intro.\n\n${open}\n\nBelow this is prose.`
+    const r = nonProseRanges(text)
+    const at = text.indexOf('Below')
+    assert.ok(!r.some(([a, b]) => a <= at && at < b), open)
+  }
 })

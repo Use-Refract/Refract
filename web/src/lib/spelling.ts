@@ -78,11 +78,13 @@ function argsEnd(text: string, i: number, braces = 1): number {
   return end
 }
 
-// The closing `end` of a `\begin{name}` body, as the range end, or the end of the text.
+// The closing `end` of a `\begin{name}` body, as the range end; the end of the text for verbatim-like environments
+// (LaTeX reads those to the end too), -1 for an unfinished math environment.
 function envEnd(text: string, from: number, name: string): number {
   const marker = `\\end{${name}}`
   const at = text.indexOf(marker, from)
-  return at < 0 ? text.length : at + marker.length
+  if (at >= 0) return at + marker.length
+  return mathEnvs.has(name) ? -1 : text.length
 }
 
 /**
@@ -140,7 +142,8 @@ function command(text: string, i: number, add: (from: number, to: number) => voi
   if (next === '(' || next === '[') {
     const closer = next === '(' ? '\\)' : '\\]'
     const at = text.indexOf(closer, i + 2)
-    const end = at < 0 ? n : at + 2
+    // Unmatched while typing: exclude only the opener, like an unmatched dollar, so the rest stays checked.
+    const end = at < 0 ? i + 2 : at + 2
     add(i, end)
     return end
   }
@@ -173,6 +176,7 @@ function command(text: string, i: number, add: (from: number, to: number) => voi
     add(k, close + 1)
     if (name === 'begin' && (literalEnvs.has(env) || mathEnvs.has(env))) {
       const end = envEnd(text, close + 1, env)
+      if (end < 0) return close + 1 // an unfinished math environment: leave the rest alone
       add(close + 1, end)
       return end
     }
@@ -255,10 +259,14 @@ export function detectLanguage(source: string): string | undefined {
     if (tag) return tag
   }
   let found: string | undefined
+  let main: string | undefined
   const known = (opts: string) => {
     for (const o of opts.split(',')) {
+      const isMain = /^\s*main\s*=/.test(o)
       const tag = languageTag(o.replace(/^\s*(?:main\s*=)?/, ''))
-      if (tag) found = tag
+      if (!tag) continue
+      found = tag
+      if (isMain) main = tag // babel's explicit main= wins over option order
     }
   }
   const babel = /\\usepackage\s*(?:\[([^\]]*)\])?\s*\{[^}]*\bbabel\b[^}]*\}/.exec(text)
@@ -267,7 +275,7 @@ export function detectLanguage(source: string): string | undefined {
     if (cls) known(cls[1]) // class options are global; babel's own options win by coming last
     known(babel[1] ?? '')
   }
-  return found
+  return main ?? found
 }
 
 /** Languages offered for a per-project override; native names, never translated. */

@@ -56,7 +56,7 @@ test('Spellcheck can be turned off in Settings, and a project can choose its lan
   await expect(content).toHaveAttribute('lang', 'es')
 
   await page.getByRole('button', { name: 'Spelling' }).click()
-  await page.getByRole('menuitem', { name: 'Spelling language' }).click()
+  await page.getByRole('menuitem', { name: 'Document language' }).click()
   await page.getByRole('menuitemradio', { name: 'Français' }).click()
   await expect(content).toHaveAttribute('lang', 'fr')
 
