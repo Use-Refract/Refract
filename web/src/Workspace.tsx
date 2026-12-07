@@ -1842,7 +1842,7 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
             {!review && saving && current?.text && (
               <div className="flex h-7 shrink-0 items-center gap-1.5 border-t px-3 text-xs text-muted-foreground">
                 <span className={cn('size-1.5 rounded-full', saving.dot)} />
-                {saving.text}
+                <span>{saving.text}</span>
                 <span className="flex-1" />
                 <span className="hidden sm:inline">{t('{mod}J sync to PDF · {mod}↵ compile', { mod })}</span>
               </div>

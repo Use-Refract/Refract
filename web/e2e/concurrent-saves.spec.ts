@@ -28,7 +28,7 @@ async function typeAtEnd(page: Page, text: string) {
   await page.keyboard.type(text)
 }
 
-const saved = (page: Page) => page.getByText(/^Saved\b/)
+const saved = (page: Page) => page.getByText('Saved', { exact: true })
 
 test('a save from a stale tab becomes a conflict; Compare shows both; Keep mine wins', async ({ page, request }) => {
   const { a, b, onDisk } = await setup(page, request)
