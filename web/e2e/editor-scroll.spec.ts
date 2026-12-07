@@ -73,17 +73,22 @@ for (const lines of [3, 150]) {
       await bubble.click()
       const handle = page.getByRole('separator', { name: 'Resize assistant' })
       const chatTop = () => handle.evaluate((grip) => grip.parentElement!.getBoundingClientRect().top)
-      // The sheet scales in when it opens: measure the grip once it has settled, or the drag can miss it.
-      await handle.evaluate((grip) => Promise.all(grip.parentElement!.getAnimations().map((a) => a.finished)))
+      // The sheet scales in when it opens, and its transition may not have started when the bubble's
+      // click resolves: wait until it is at full size, or the grip is measured where it isn't yet.
+      await expect
+        .poll(() => handle.evaluate((grip) => getComputedStyle(grip.parentElement!).scale))
+        .toMatch(/^(none|1)$/)
       const before = await chatTop()
-      const grip = (await handle.boundingBox())!
       const editor = (await scroller.boundingBox())!
-      await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
-      await page.mouse.down()
-      await page.mouse.move(grip.x + grip.width / 2, editor.y)
-      await page.mouse.up()
       // The drag made the sheet as tall as it can be, short of the strip kept above it.
-      await expect.poll(chatTop).toBeLessThan(before - 100)
+      await expect(async () => {
+        const grip = (await handle.boundingBox())!
+        await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
+        await page.mouse.down()
+        await page.mouse.move(grip.x + grip.width / 2, editor.y, { steps: 5 })
+        await page.mouse.up()
+        expect(await chatTop()).toBeLessThan(before - 100)
+      }).toPass({ timeout: 10_000 })
       await expect.poll(async () => (await chatTop()) - editor.y).toBeGreaterThanOrEqual(48)
 
       // Line edges are fractional: flush with the sheet is within half a pixel.
