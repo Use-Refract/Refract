@@ -6,8 +6,9 @@ Usage: smoke-offline.py <base-url> <phase> [argument]
             fail fast with a download problem and keep its source
   ready     only wait for /healthz (exit 1 when it never answers)
   first-pdf a new project with the default template compiles to a PDF (the network may be on)
-  tools-log <file>  (base-url "-") the startup log in <file> shows source=bundled for tectonic,
-            synctex, rg and git
+  tools-log <file> [tools]  (base-url "-") the startup log in <file> shows source=bundled for
+            tectonic, synctex, rg and git, or for the comma-separated tools given (Linux packages
+            bundle no Git: "tectonic,synctex,rg")
 Also used by smoke-offline-windows.py and the Windows zip check in release.yml.
 """
 import json
@@ -60,9 +61,9 @@ def sync_round_trip(pid, main):
     return False, "no source line maps to the PDF"
 
 
-def tools_log(path):
+def tools_log(path, names=("tectonic", "synctex", "rg", "git")):
     log = open(path, encoding="utf-8", errors="replace").read().splitlines()
-    for name in ("tectonic", "synctex", "rg", "git"):
+    for name in names:
         # slog text (name=git ... source=bundled) or JSON ("name":"git", ..., "source":"bundled")
         if not any("tool" in l and re.search(rf'\bname(=|":\s*)"?{name}\b', l) and re.search(r'\bsource(=|":\s*)"?bundled\b', l) for l in log):
             fail(f"the startup log does not show {name} with source=bundled")
@@ -73,7 +74,7 @@ def tools_log(path):
 
 def main():
     if PHASE == "tools-log":
-        return tools_log(sys.argv[3])
+        return tools_log(sys.argv[3], sys.argv[4].split(",") if len(sys.argv) > 4 else ("tectonic", "synctex", "rg", "git"))
     if PHASE == "first-pdf":
         # Without a template a project starts empty, with no main file to compile.
         p = call("POST", "/api/projects", {"name": "smoke first pdf", "template": "article", "language": "en"})

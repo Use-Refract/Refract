@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Refract (browser)
+GenericName=LaTeX workspace
+Comment=Write LaTeX with an AI assistant; opens in your web browser, your projects stay on this computer
+Exec=refract local
+Icon=refract
+Terminal=false
+Categories=Office;Publishing;
+Keywords=LaTeX;TeX;PDF;Tectonic;
+StartupNotify=false
