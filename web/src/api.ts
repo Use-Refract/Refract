@@ -234,7 +234,10 @@ export function errorText(e: unknown): string {
 }
 
 export type FileEntry = { path: string; dir: boolean; size: number; mtime: number }
-export type OpenedFile = { text: true; content: string } | { text: false; blob: Blob; type: string; size: number }
+// etag: the file's validator when it was read (the caller tracks it from then on).
+export type OpenedFile = ({ text: true; content: string } | { text: false; blob: Blob; type: string; size: number }) & {
+  etag?: string
+}
 
 export const fileURL = (id: string, path: string) => `/api/projects/${id}/file?path=${encodeURIComponent(path)}`
 
@@ -243,22 +246,59 @@ export async function readFile(id: string, path: string): Promise<OpenedFile> {
   if (!res.ok) {
     throw failure(res, await res.json().catch(() => null), fileURL(id, path))
   }
-  if (res.headers.get('X-Refract-Text') === '1') return { text: true, content: await res.text() }
+  const etag = res.headers.get('ETag') ?? undefined
+  if (res.headers.get('X-Refract-Text') === '1') return { text: true, content: await res.text(), etag }
   const blob = await res.blob()
-  return { text: false, blob, type: res.headers.get('Content-Type') ?? '', size: blob.size }
+  return { text: false, blob, type: res.headers.get('Content-Type') ?? '', size: blob.size, etag }
 }
 
-export async function writeFile(id: string, path: string, body: string | Blob) {
+/** The file's current ETag without its content; null when it doesn't exist. */
+export async function fileETag(id: string, path: string): Promise<string | null> {
+  const res = await fetch(fileURL(id, path), { method: 'HEAD', headers })
+  if (res.status === 404) return null
+  if (!res.ok) throw failure(res, null, fileURL(id, path))
+  return res.headers.get('ETag')
+}
+
+/** A save refused because the file changed since `etag`; current is its ETag now. */
+export class FileChangedError extends RequestError {
+  constructor(
+    error: ApiError,
+    public current: string,
+  ) {
+    super(error, 409)
+  }
+}
+
+/**
+ * Writes a file and returns its new ETag. With opts.etag the write happens
+ * only if the file still has it; with opts.create only if it doesn't exist.
+ * Either refusal throws FileChangedError and writes nothing.
+ */
+export async function writeFile(
+  id: string,
+  path: string,
+  body: string | Blob,
+  opts: { etag?: string; create?: boolean } = {},
+): Promise<string | undefined> {
   const size = typeof body === 'string' ? body.length : body.size
   const res = await fetch(fileURL(id, path), {
     method: 'PUT',
-    headers,
+    headers: {
+      ...headers,
+      ...(opts.etag ? { 'If-Match': opts.etag } : {}),
+      ...(opts.create ? { 'If-None-Match': '*' } : {}),
+    },
     body,
     keepalive: size < 60_000, // lets a save started while the page unloads still finish
   })
   if (!res.ok) {
-    throw failure(res, await res.json().catch(() => null), fileURL(id, path))
+    const data = await res.json().catch(() => null)
+    if (res.status === 409 && data?.error?.kind === 'file_changed')
+      throw new FileChangedError(data.error, data.etag ?? res.headers.get('ETag') ?? '')
+    throw failure(res, data, fileURL(id, path))
   }
+  return res.headers.get('ETag') ?? undefined
 }
 
 export const removeFile = (id: string, path: string) => api(fileURL(id, path), { method: 'DELETE' })

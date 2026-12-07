@@ -5,6 +5,26 @@ export default {
   'Unsaved changes': 'Cambios sin guardar',
   'Saving…': 'Guardando…',
   'Save failed, retrying…': 'Error al guardar, reintentando…',
+  'Changed elsewhere, not saved': 'Cambiado en otro sitio, sin guardar',
+  'Leave this page? A file changed elsewhere, and your version of it will be lost.':
+    '¿Salir de esta página? Un archivo cambió en otro sitio y tu versión se perderá.',
+  'This file changed elsewhere (another tab, a pull or a restore).':
+    'Este archivo cambió en otro sitio (otra pestaña, un pull o una restauración).',
+  'Your text is kept here; nothing is saved until you choose.':
+    'Tu texto se conserva aquí; no se guarda nada hasta que elijas.',
+  Compare: 'Comparar',
+  'Keep mine': 'Conservar el mío',
+  'Use the other version': 'Usar la otra versión',
+  'Use the other version of {path}?': '¿Usar la otra versión de {path}?',
+  'Your changes to this file that are not saved will be discarded.':
+    'Los cambios sin guardar de este archivo se descartarán.',
+  'Close {path} without saving?': '¿Cerrar {path} sin guardar?',
+  'It changed elsewhere, and your changes to it that are not saved will be discarded.':
+    'Cambió en otro sitio y tus cambios sin guardar se descartarán.',
+  'Discard and close': 'Descartar y cerrar',
+  'Your version (not saved)': 'Tu versión (sin guardar)',
+  'The other version (on the server)': 'La otra versión (en el servidor)',
+  'Close comparison': 'Cerrar la comparación',
   'Applied changes to {path}': 'Cambios aplicados a {path}',
   'Applied changes to {n} files': 'Cambios aplicados a {n} archivos',
   'Added to {path}': 'Añadida a {path}',
