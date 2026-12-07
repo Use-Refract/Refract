@@ -119,7 +119,7 @@ gets a folder of its own:
 ```
 biber/tectonic-biber     a POSIX sh script: execs ./perl/bin/perl ./perl/bin/biber "$@" with PERL5LIB & co. unset
 biber/perl/              Perl 5.40 built with -Duserelocatableinc, plus biber 2.17 and its CPAN modules
-licenses/biber/          biber's README (Artistic License 2.0) and CPAN-MODULES.txt: every CPAN distribution in the tree, its version and the licence its META declares
+licenses/biber/          biber's README and the Artistic License 2.0 text, CPAN-MODULES.txt (every CPAN distribution in the tree, its version and the licence its META declares), cpan/<name-version>/ (that distribution's own LICENSE/COPYING/Artistic/NOTICE files) and CPAN-LICENSE-GAPS.txt
 licenses/perl/           Perl's Copying and Artistic
 licenses/libxml2/, licenses/libxslt/   (Linux only) their MIT licences
 ```
@@ -174,10 +174,15 @@ compressed; the Linux arm64 tools archive is 38 MB (`.tar.gz`) and the `.deb` 36
 **Gap:** the CPAN modules biber depends on come from `cpan.metacpan.org` at their current
 versions; only Perl, biber, cpanminus, libxml2 and libxslt are pinned by hash. A
 `cpanfile.snapshot` with a hash per distribution is planned. Until then a rebuild is not
-bit-for-bit reproducible (`CPAN-MODULES.txt` records what each build contained), and the licence
-texts of those modules are not shipped, only their names, versions and declared licences. The
-Artistic License 2.0 text is not shipped for biber either (its source has no licence file; its
-README states the licence).
+bit-for-bit reproducible (`CPAN-MODULES.txt` records what each build contained). The licence texts of
+those modules are shipped: `build-biber.sh` unpacks the exact tarballs cpanm downloaded and copies each
+distribution's LICENSE/LICENCE/COPYING/Artistic/NOTICE files to `licenses/biber/cpan/<name-version>/`.
+A distribution without such a file gets a `NOTICE-from-metadata.txt` with the licence its META declares
+and the copyright/licence section of its main module's documentation; those whose documentation says
+nothing either are named in `CPAN-LICENSE-GAPS.txt` (and the build log). `tools-archive.py check` fails
+an archive in which a distribution of `CPAN-MODULES.txt` has no folder with a file in it. biber's source
+has no licence file (its README states Artistic License 2.0): the standard text, as a CPAN
+distribution of the tree ships it, is `licenses/biber/Artistic-2.0.txt`.
 
 **Licence obligations.** Each archive carries the licence texts under `licenses/`. Git is GPLv2:
 the macOS archive includes the exact source tarball (`licenses/git/source/`) and a source

@@ -309,6 +309,7 @@ def check(archive, os_name, arch, prefix="", own=()):
         for rel in sorted(set(listed) - set(found)):
             problems.append(f"manifest lists {rel}, which is not in the archive")
     problems += check_seed_licenses(archive, found, prefix)
+    problems += check_cpan_licenses(archive, found, prefix)
     return problems
 
 
@@ -387,6 +388,36 @@ def check_seed_licenses(archive, found, prefix=""):
             problems.append(f"missing {rel} (a licence of the TeX seed)")
         elif found[rel][0] != digest:
             problems.append(f"{rel} does not match its checksum in tex-seed/seed.json")
+    return problems
+
+
+CPAN_MODULES = "licenses/biber/CPAN-MODULES.txt"
+CPAN_LICENSES = "licenses/biber/cpan/"
+
+
+def check_cpan_licenses(archive, found, prefix=""):
+    """Every CPAN distribution listed in licenses/biber/CPAN-MODULES.txt ("name version licence") has
+    a folder licenses/biber/cpan/<name>-<version>/ with at least one licence or notice file in it
+    (scripts/build-biber.sh writes them)."""
+    if CPAN_MODULES not in found:
+        return []  # reported as missing above
+    with tarfile_or_zip_member(archive, prefix + CPAN_MODULES) as handle:
+        lines = handle.read().decode().splitlines()
+    problems = []
+    listed = 0
+    for line in lines:
+        if not line.strip() or line.startswith("#"):
+            continue
+        parts = line.split()
+        if len(parts) < 3:
+            problems.append(f"{CPAN_MODULES}: cannot read the line {line!r}")
+            continue
+        listed += 1
+        folder = f"{CPAN_LICENSES}{parts[0]}-{parts[1]}/"
+        if not any(name.startswith(folder) for name in found):
+            problems.append(f"no licence text of the CPAN distribution {parts[0]} {parts[1]} in {folder}")
+    if not listed:
+        problems.append(f"{CPAN_MODULES} lists no distribution")
     return problems
 
 

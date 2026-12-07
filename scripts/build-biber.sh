@@ -176,6 +176,114 @@ LISTER
 clean "$PERL" "$WORK/cpan-list.pl" "$P" "$BIBER_VERSION" "$PERL_VERSION" >"$TREE/licenses/biber/CPAN-MODULES.txt"
 echo "$(grep -vc '^#' "$TREE/licenses/biber/CPAN-MODULES.txt") CPAN distributions, $(grep -c ' unknown$' "$TREE/licenses/biber/CPAN-MODULES.txt" || true) without a declared licence"
 
+# The licence texts of those distributions, from the exact tarballs cpanm downloaded (kept in its work folder): each one's
+# LICENSE/LICENCE/COPYING/Artistic/NOTICE files (top level, or a licenses/ folder). A distribution
+# that ships none gets licenses/biber/cpan/<name-version>/NOTICE-from-metadata.txt with the licence
+# its META declares and the LICENSE/COPYRIGHT section of its main module's documentation, if any
+# (a "Perl 5" licence points to licenses/perl). Those without even a documented section are listed in
+# licenses/biber/CPAN-LICENSE-GAPS.txt and in the build log; build-tools and tools-archive.py check
+# that every distribution of CPAN-MODULES.txt has a folder with a file in it.
+cat >"$WORK/cpan-licenses.pl" <<'COLLECT'
+use strict;
+use warnings;
+use File::Find;
+use File::Path qw(make_path);
+use File::Copy qw(copy);
+use File::Temp qw(tempdir);
+my ($sources, $outdir, $list, $gaps) = @ARGV;
+my %tarball;
+find({ no_chdir => 1, wanted => sub {
+    return unless -f $_ && m{/([^/]+)\.(?:tar\.gz|tgz|tar\.bz2|tar\.xz|zip)$};
+    $tarball{$1} = $File::Find::name;
+} }, $sources);
+open my $in, '<', $list or die "$list: $!";
+my @gap;
+my $count = 0;
+while (<$in>) {
+    next if /^#/ || /^\s*$/;
+    chomp;
+    my ($name, $version, $license) = split ' ', $_, 3;
+    $count++;
+    (my $v = $version) =~ s/^v//;
+    my ($tb) = grep { defined } map { $tarball{$_} } "$name-$version", "$name-v$v", "$name-$v";
+    die "no source tarball of $name $version under $sources\n" unless $tb;
+    my $tmp = tempdir(CLEANUP => 1);
+    system('tar', '-xf', $tb, '-C', $tmp) == 0 or die "cannot unpack $tb\n";
+    opendir my $dh, $tmp or die;
+    my @top = grep { !/^\./ } readdir $dh;
+    closedir $dh;
+    my $root = @top == 1 && -d "$tmp/$top[0]" ? "$tmp/$top[0]" : $tmp;
+    my $dest = "$outdir/$name-$version";
+    make_path($dest);
+    my $texts = 0;
+    my $take = sub {
+        my ($path, $as) = @_;
+        return unless -f $path && -s $path && -s $path < 1_000_000;
+        copy($path, "$dest/$as") or die "copy $path: $!";
+        $texts++;
+    };
+    opendir $dh, $root or die;
+    for my $f (sort grep { !/^\./ } readdir $dh) {
+        if ($f =~ /^(?:LICEN[CS]E|LICEN[CS]ES|COPYING|COPYRIGHT|ARTISTIC|NOTICE|UNLICENSE|LGPL|GPL)(?:[-_.].*)?$/i) {
+            if (-d "$root/$f") {
+                opendir my $sub, "$root/$f" or die;
+                $take->("$root/$f/$_", "$f-$_") for sort grep { !/^\./ } readdir $sub;
+                closedir $sub;
+            } else {
+                $take->("$root/$f", $f);
+            }
+        }
+    }
+    closedir $dh;
+    next if $texts;
+    # No licence file: what the distribution's own documentation says.
+    (my $rel = $name) =~ s/-/\//g;
+    my ($main) = grep { -f } "$root/lib/$rel.pm", "$root/$rel.pm", "$root/lib/$rel.pod", "$root/README", "$root/README.md", "$root/README.pod";
+    my $section = '';
+    (my $mainrel = $main || '') =~ s{^\Q$tmp\E/[^/]+/}{};
+    if ($main) {
+        open my $fh, '<', $main or die;
+        my $on = 0;
+        while (<$fh>) {
+            if (/^=head1\s+(?:COPYRIGHT|LICEN[CS]E|LICEN[CS]ING|AUTHORS?|COPYRIGHT AND LICEN[CS]E|LICEN[CS]E AND COPYRIGHT)\b/i || /^(?:#+\s*)?(?:COPYRIGHT|LICEN[CS]E)\b[ A-Z]*$/) { $on = 1; $section .= $_; next }
+            if ($on && (/^=head1/ || /^=cut/)) { $on = 0 }
+            $section .= $_ if $on;
+        }
+        close $fh;
+        $section =~ s/^=(?:head\d|over|back|item|begin|end|for|pod)\b\s*//mg;
+    }
+    my $declared = $license eq 'perl_5' ? "perl_5: the same terms as Perl itself, that is the Artistic License or the GNU General Public License (licenses/perl/Artistic and licenses/perl/Copying)" : $license;
+    open my $out, '>', "$dest/NOTICE-from-metadata.txt" or die;
+    print $out "$name $version ships no licence file.\nLicence declared in its META: $declared\n";
+    if ($section =~ /\S/) {
+        print $out "\nFrom the documentation of its main module ($mainrel):\n\n$section";
+    } else {
+        print $out "\nIts documentation has no copyright or licence section either.\n";
+    }
+    close $out;
+    $texts++;
+    push @gap, "$name $version (declares: $license)" unless $section =~ /same terms|licen[cs]e|copyright|free software|distribut/i || $license eq 'perl_5';
+}
+open my $g, '>', $gaps or die;
+print $g "# Distributions that ship no licence file; see their folder in licenses/biber/cpan/.\n";
+print $g "$_\n" for @gap;
+close $g;
+print "$count distributions, ", scalar(@gap), " without a licence text of their own\n";
+COLLECT
+mkdir -p "$TREE/licenses/biber/cpan"
+clean "$PERL" "$WORK/cpan-licenses.pl" "$WORK/cpanm/work" "$TREE/licenses/biber/cpan" "$TREE/licenses/biber/CPAN-MODULES.txt" "$TREE/licenses/biber/CPAN-LICENSE-GAPS.txt"
+echo "licence gaps:"; grep -v '^#' "$TREE/licenses/biber/CPAN-LICENSE-GAPS.txt" || true
+# biber's source has no licence file (its README says Artistic License 2.0): the standard text, as
+# one of the distributions above ships it, goes next to the README.
+art2=$(grep -rl 'Copyright (c) 2000-2006, The Perl Foundation' "$TREE/licenses/biber/cpan" 2>/dev/null | head -n 1 || true)
+if [ -n "$art2" ] && grep -q 'The Artistic License 2.0' "$art2"; then
+  # Without the distribution's own copyright line in front of it.
+  sed -n '/^[[:space:]]*The Artistic License 2\.0[[:space:]]*$/,$p' "$art2" >"$TREE/licenses/biber/Artistic-2.0.txt"
+  [ -s "$TREE/licenses/biber/Artistic-2.0.txt" ] || die "could not cut the Artistic License 2.0 text out of $art2"
+else
+  echo "warning: no distribution ships the Artistic License 2.0 text (biber's licence): gap" >&2
+fi
+
 # Only what running biber needs.
 find "$P" -type d -name .meta -prune -exec rm -r {} +
 find "$P" -name CORE -type d -prune -exec rm -rf {} +

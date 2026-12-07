@@ -33,6 +33,9 @@ spec.loader.exec_module(package_linux)
 generate = runpy.run_path(str(ROOT / "scripts/package-metadata.py"))["generate"]
 
 
+CPAN_MODULES_REL = "licenses/biber/CPAN-MODULES.txt"
+
+
 class PackagingTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -408,6 +411,13 @@ class ToolsArchiveTests(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(rel)
             path.chmod(0o755)
+        # The CPAN distributions of the biber tree, each with a licence text of its own.
+        if CPAN_MODULES_REL in files and CPAN_MODULES_REL not in skip:
+            (stage / CPAN_MODULES_REL).write_text("# header\nTry-Tiny 0.32 MIT\nDigest-HMAC 1.03 unknown\n")
+            for dist in ("Try-Tiny-0.32", "Digest-HMAC-1.03"):
+                if dist not in skip:
+                    (stage / f"licenses/biber/cpan/{dist}").mkdir(parents=True, exist_ok=True)
+                    (stage / f"licenses/biber/cpan/{dist}/LICENCE").write_text(dist)
         # The seed's licence files, listed in seed.json and in the committed list.
         licenses = {}
         for rel in ("licenses/tex/NOTICE.md", "licenses/tex/LPPL-1.3c.txt"):
@@ -520,6 +530,21 @@ class ToolsArchiveTests(unittest.TestCase):
         stage = self.stage("linux", "amd64")
         (stage / "tools-manifest.json").unlink()
         self.assertIn("missing tools-manifest.json", tools_archive.check(self.pack(stage, "linux", "amd64"), "linux", "amd64"))
+
+    def test_every_cpan_distribution_needs_a_licence_text(self):
+        for os_name, arch in (("darwin", "arm64"), ("linux", "amd64")):
+            problems = tools_archive.check(self.pack(self.stage(os_name, arch), os_name, arch), os_name, arch)
+            self.assertEqual(problems, [], (os_name, arch))
+            stage = self.stage(os_name, arch, skip=("Try-Tiny-0.32",))
+            problems = tools_archive.check(self.pack(stage, os_name, arch), os_name, arch)
+            self.assertEqual(len(problems), 1, problems)
+            self.assertIn("licence text of the CPAN distribution Try-Tiny 0.32", problems[0])
+            # A folder without a file in it is no licence text.
+            stage = self.stage(os_name, arch)
+            (stage / "licenses/biber/cpan/Digest-HMAC-1.03/LICENCE").unlink()
+            tools_archive.manifest(stage, os_name, arch, "v1.2.3")
+            problems = tools_archive.check(self.pack(stage, os_name, arch), os_name, arch)
+            self.assertTrue(any("Digest-HMAC 1.03" in p for p in problems), problems)
 
     def test_seed_licence_texts_must_be_in_the_archive(self):
         # NOTICE.md alone fills licenses/tex/: the texts it refers to are still required.
