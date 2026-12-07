@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/ponytojas/Refract/internal/fonts"
+	"github.com/ponytojas/Refract/internal/proctree"
 	"github.com/ponytojas/Refract/internal/tools"
 )
 
@@ -191,7 +192,7 @@ func (t *Tectonic) Compile(ctx context.Context, projectDir, mainFile string) (*R
 		prevPDF = nil
 	}
 	start := time.Now()
-	runErr := cmd.Run()
+	runErr := proctree.Run(procCtx, cmd)
 	pw.close()
 	dlMu.Lock()
 	downloads, wasStopped := dl, stopped

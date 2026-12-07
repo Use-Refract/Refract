@@ -562,3 +562,85 @@ func TestSessionMigrationDatesExistingSessions(t *testing.T) {
 		t.Errorf("created_at %d, last_seen_at %d (upgraded at %d)", created, seen, before)
 	}
 }
+
+// columns lists the columns of table.
+func columns(t *testing.T, db *sql.DB, table string) []string {
+	t.Helper()
+	rows, err := db.Query(`SELECT name FROM pragma_table_info(?)`, table)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var names []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			t.Fatal(err)
+		}
+		names = append(names, name)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return names
+}
+
+// The hosted service's plan and project-size columns are gone from new
+// databases and from those that had them, and the rows they were on stay.
+func TestPlanAndSizeColumnsAreDropped(t *testing.T) {
+	idx := slices.IndexFunc(migrations, func(m string) bool { return strings.Contains(m, "DROP COLUMN size_bytes") })
+	if idx < 0 {
+		t.Fatal("no migration drops projects.size_bytes")
+	}
+	gone := map[string][]string{"projects": {"size_bytes", "size_measured_at"}, "users": {"plan"}}
+	check := func(t *testing.T, db *sql.DB) {
+		t.Helper()
+		for table, cols := range gone {
+			have := columns(t, db, table)
+			for _, c := range cols {
+				if slices.Contains(have, c) {
+					t.Errorf("%s.%s still exists", table, c)
+				}
+			}
+		}
+	}
+
+	t.Run("fresh", func(t *testing.T) {
+		db, err := Open(filepath.Join(t.TempDir(), "refract.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		check(t, db)
+	})
+
+	t.Run("upgraded", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "refract.db")
+		old := at(t, path, idx)
+		for _, q := range []string{
+			`INSERT INTO users (id, email, created_at, plan) VALUES ('u', 'u@example.com', 1, 'pro')`,
+			`INSERT INTO projects (id, name, created_at, updated_at, owner, size_bytes, size_measured_at) VALUES ('p', 'Paper', 1, 2, 'u', 4096, 3)`,
+		} {
+			if _, err := old.Exec(q); err != nil {
+				t.Fatal(err)
+			}
+		}
+		old.Close()
+		db, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		check(t, db)
+		var email, name, owner string
+		if err := db.QueryRow(`SELECT u.email, p.name, p.owner FROM projects p JOIN users u ON u.id = p.owner WHERE p.id = 'p'`).Scan(&email, &name, &owner); err != nil {
+			t.Fatal(err)
+		}
+		if email != "u@example.com" || name != "Paper" || owner != "u" {
+			t.Fatalf("rows changed: %q %q %q", email, name, owner)
+		}
+		if got := versionOf(t, path+".pre-upgrade"); got != idx {
+			t.Fatalf("the copy is at version %d, want %d", got, idx)
+		}
+	})
+}
