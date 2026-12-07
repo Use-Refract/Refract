@@ -225,11 +225,8 @@ func (t *Tectonic) Compile(ctx context.Context, projectDir, mainFile string) (*R
 	locate(res.Problems, projectDir, mainFile)
 
 	res.OK = runErr == nil && !hasError(res.Problems)
-	// Coarse-mtime filesystems round down to the second, and the kernel stamps files from a
-	// clock that may lag time.Now() by a tick: a PDF written just after a second boundary can
-	// carry the second before. changed() still tells an old PDF from a new one.
-	if fi, err := statIn(out, stem+".pdf"); err == nil && !fi.ModTime().Before(start.Add(-mtimeLag).Truncate(time.Second)) &&
-		changed(prevPDF, fi) && !res.TimedOut && !res.Superseded && !res.Downloads.Offline {
+	if fi, err := statIn(out, stem+".pdf"); err == nil && writtenSince(prevPDF, fi, start) &&
+		!res.TimedOut && !res.Superseded && !res.Downloads.Offline {
 		res.PDF = path.Join(BuildDir, stem+".pdf") // produced by this run, possibly with errors
 	}
 	if !res.OK && !hasError(res.Problems) {
@@ -300,10 +297,20 @@ func readIn(dir *dirHandle, name string) ([]byte, error) {
 	return io.ReadAll(f)
 }
 
-// changed reports whether cur is not the file prev described, unchanged.
 // mtimeLag is how far behind time.Now() a file's modification time may be.
 const mtimeLag = 100 * time.Millisecond
 
+// writtenSince reports whether cur, found after a run that started at start,
+// was written by that run; prev is the same file before it (nil: there was none).
+// Coarse-mtime filesystems round down to the second, and the kernel stamps files
+// from a clock that may lag time.Now() by a tick: a file written just after a
+// second boundary can carry the second before. changed() still tells an old
+// file from a new one.
+func writtenSince(prev, cur os.FileInfo, start time.Time) bool {
+	return !cur.ModTime().Before(start.Add(-mtimeLag).Truncate(time.Second)) && changed(prev, cur)
+}
+
+// changed reports whether cur is not the file prev described, unchanged.
 func changed(prev, cur os.FileInfo) bool {
 	return prev == nil || !os.SameFile(prev, cur) || !cur.ModTime().Equal(prev.ModTime()) || cur.Size() != prev.Size()
 }
