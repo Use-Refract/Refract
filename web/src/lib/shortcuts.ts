@@ -9,6 +9,7 @@ export const shortcutGroups: { title: string; items: [string, string][] }[] = [
     title: t('General'),
     items: [
       [`${mod}K`, t('Command palette')],
+      [`${mod}⇧F`, t('Search in the project')],
       [t('Hold {key}', { key: holdKey }), t('Show these shortcuts')],
       ['?', t('Show these shortcuts')],
     ],
