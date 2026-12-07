@@ -125,3 +125,24 @@ test('the shortcut is listed', async ({ page, request }) => {
   await page.keyboard.press('?')
   await expect(page.getByText('Search in the project')).toBeVisible()
 })
+
+test('a file replaced through Upload is searched with its new text', async ({ page, request }) => {
+  await project(page, request, files)
+  await page.keyboard.press('ControlOrMeta+Shift+F')
+  const input = page.getByRole('textbox', { name: 'Search in project' })
+  await input.fill('quantum')
+  await expect(page.getByRole('status').filter({ hasText: '3 results · in 2 files' })).toBeVisible()
+
+  await page
+    .locator('input[type=file]')
+    .first()
+    .setInputFiles({
+      name: 'main.tex',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('\\documentclass{article}\n\\begin{document}\nPhoton only.\n\\end{document}'),
+    })
+  await page.getByRole('button', { name: 'Replace', exact: true }).click()
+  await expect(page.getByRole('status').filter({ hasText: '2 results · in 1 file' })).toBeVisible()
+  await input.fill('photon')
+  await expect(page.getByRole('status').filter({ hasText: '1 result · in 1 file' })).toBeVisible()
+})

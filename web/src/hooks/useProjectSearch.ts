@@ -3,6 +3,7 @@ import { t } from '@/lib/i18n'
 import type { FileEntry } from '@/api'
 import {
   emptyResult,
+  PendingSearches,
   type SearchOptions,
   type SearchResult,
   type WorkerRequest,
@@ -61,15 +62,33 @@ export function useProjectSearch(enabled: boolean, source: Source) {
   const [generation, setGeneration] = useState(0) // bumped to replace a worker stuck on a search
   const watchdog = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const timedOut = useRef<string | null>(null) // the query that was stopped: not run again until it changes
+  const pending = useRef(new PendingSearches()) // asked and not answered, in the order the worker runs them
+  const latestKey = useRef('') // the query asked last
+
+  // The worker runs searches one after another: the first unanswered one is the one running, and the
+  // one to stop when it takes too long. The worker is replaced and the latest query runs on the new one.
+  const arm = useCallback(() => {
+    clearTimeout(watchdog.current)
+    if (!pending.current.running()) return
+    watchdog.current = setTimeout(() => {
+      const stalled = pending.current.running()
+      if (!stalled) return
+      pending.current.clear()
+      timedOut.current = stalled.key
+      if (latestKey.current === stalled.key)
+        setResult({ ...emptyResult, error: t('This search took too long and was stopped.'), timeout: true })
+      setGeneration((n) => n + 1)
+    }, SEARCH_LIMIT)
+  }, [])
 
   useEffect(() => {
     if (!enabled) return
     const w = new Worker(new URL('../lib/search.worker.ts', import.meta.url), { type: 'module' })
     w.onmessage = (e: MessageEvent<WorkerResponse>) => {
-      if (e.data.type === 'result' && e.data.id === latest.current) {
-        clearTimeout(watchdog.current)
-        setResult(e.data.result)
-      }
+      if (e.data.type !== 'result') return
+      pending.current.answered(e.data.id)
+      arm() // what is queued next starts running now
+      if (e.data.id === latest.current) setResult(e.data.result)
     }
     worker.current = w
     const held = versions.current
@@ -77,12 +96,13 @@ export function useProjectSearch(enabled: boolean, source: Source) {
     setSyncTick((n) => n + 1)
     return () => {
       clearTimeout(watchdog.current)
+      pending.current.clear()
       w.terminate()
       worker.current = null
       held.clear()
       sent.clear()
     }
-  }, [enabled, generation])
+  }, [enabled, generation, arm])
 
   const files = source.files
   useEffect(() => {
@@ -111,7 +131,8 @@ export function useProjectSearch(enabled: boolean, source: Source) {
     const worker1 = async () => {
       while (next < todo.length && mine === run.current) {
         const f = todo[next++]
-        const fresh = stale.current.has(f.path)
+        // A file the worker already holds, read again because it changed: the cached copy is older than the list.
+        const fresh = stale.current.has(f.path) || versions.current.has(f.path)
         let content: string | null = null
         try {
           content = await src.current.readText(f.path, fresh)
@@ -141,6 +162,7 @@ export function useProjectSearch(enabled: boolean, source: Source) {
       return
     }
     const key = JSON.stringify([query, caseSensitive, wholeWord, regex, mainFile])
+    latestKey.current = key
     if (key === timedOut.current) return // its message stays until the query changes
     timedOut.current = null
     const timer = setTimeout(() => {
@@ -150,20 +172,12 @@ export function useProjectSearch(enabled: boolean, source: Source) {
       sentBuffers.current = open
       post({ type: 'buffers', changed, open: [...open.keys()] })
       post({ type: 'search', id, options: { query, caseSensitive, wholeWord, regex }, mainFile })
-      // No answer in time: the worker is stuck on this search (or one before it). Replace it; the files are read again.
-      clearTimeout(watchdog.current)
-      watchdog.current = setTimeout(() => {
-        if (latest.current !== id) return
-        timedOut.current = key
-        setResult({
-          ...emptyResult,
-          error: t('This search took too long and was stopped. Try a simpler regular expression.'),
-        })
-        setGeneration((n) => n + 1)
-      }, SEARCH_LIMIT)
+      const idle = !pending.current.running()
+      pending.current.sent(id, key)
+      if (idle) arm()
     }, TYPING_DELAY)
     return () => clearTimeout(timer)
-  }, [enabled, query, caseSensitive, wholeWord, regex, mainFile, searchTick, post])
+  }, [enabled, query, caseSensitive, wholeWord, regex, mainFile, searchTick, generation, post, arm])
 
   /** Something rewrote these files (all of them without `paths`): read them again. */
   const invalidate = useCallback((paths?: string[]) => {

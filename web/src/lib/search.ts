@@ -25,6 +25,8 @@ export type SearchResult = {
   counts: { path: string; count: number }[]
   /** A message when the query can't be used (an invalid regular expression). */
   error?: string
+  /** The search was stopped for taking too long (`error` holds the message): not an invalid pattern. */
+  timeout?: boolean
 }
 
 export const emptyResult: SearchResult = { matches: [], more: 0, counts: [] }
@@ -73,14 +75,18 @@ function lineStarts(text: string): number[] {
   return starts
 }
 
-function lineEnd(text: string, start: number): number {
-  let i = start
-  while (i < text.length) {
-    const c = text.charCodeAt(i)
-    if (c === 10 || c === 13) break
-    i++
+/** End of each line (the offset of its terminator, or the text length), parallel to `lineStarts`. */
+function lineEnds(text: string, starts: number[]): number[] {
+  const ends: number[] = []
+  for (let i = 0; i < starts.length; i++) {
+    if (i + 1 === starts.length) ends.push(text.length)
+    else {
+      let e = starts[i + 1] - 1 // the terminator: \n, or \r of \r\n / lone \r
+      if (text.charCodeAt(e) === 10 && e > starts[i] && text.charCodeAt(e - 1) === 13) e--
+      ends.push(e)
+    }
   }
-  return i
+  return ends
 }
 
 /** The line around a match: leading blanks dropped, long lines cut with an ellipsis. */
@@ -99,9 +105,17 @@ export function makePreview(line: string, col: number, length: number): { previe
 }
 
 /** Calls `found` for each match of one file, in position order. */
-function scan(path: string, text: string, re: RegExp, wholeWord: boolean, found: (m: SearchMatch) => void): void {
+function scan(
+  path: string,
+  text: string,
+  re: RegExp,
+  wholeWord: boolean,
+  /** Called per match; `build` makes the match with its preview, only when it is going to be listed. */
+  found: (build: () => SearchMatch) => void,
+): void {
   re.lastIndex = 0
   const starts = lineStarts(text)
+  const ends = lineEnds(text, starts)
   let li = 0
   let m: RegExpExecArray | null
   while ((m = re.exec(text))) {
@@ -116,13 +130,16 @@ function scan(path: string, text: string, re: RegExp, wholeWord: boolean, found:
       continue
     }
     while (li + 1 < starts.length && starts[li + 1] <= index) li++
-    const start = starts[li]
-    const end = lineEnd(text, start)
-    const col = index - start
-    // A match spanning lines (a regex with \n) is cut at the end of its first line.
-    const length = Math.min(len, end - index)
-    const p = makePreview(text.slice(start, end), col, length)
-    found({ path, line: li + 1, col, length, ...p })
+    const line = li
+    found(() => {
+      const start = starts[line]
+      const end = ends[line]
+      const col = index - start
+      // A match spanning lines (a regex with \n) is cut at the end of its first line.
+      const length = Math.min(len, end - index)
+      const p = makePreview(text.slice(start, end), col, length)
+      return { path, line: line + 1, col, length, ...p }
+    })
   }
 }
 
@@ -147,9 +164,9 @@ export function searchFiles(
   const out: SearchResult = { matches: [], more: 0, counts: [] }
   for (const path of sortPaths(files.keys(), mainFile)) {
     let count = 0
-    scan(path, files.get(path)!, q.re, options.wholeWord, (m) => {
+    scan(path, files.get(path)!, q.re, options.wholeWord, (build) => {
       count++
-      if (out.matches.length < limit) out.matches.push(m)
+      if (out.matches.length < limit) out.matches.push(build())
       else out.more++
     })
     if (count) out.counts.push({ path, count })
@@ -192,3 +209,26 @@ export type WorkerRequest =
   | { type: 'search'; id: number; options: SearchOptions; mainFile?: string }
 
 export type WorkerResponse = { type: 'result'; id: number; result: SearchResult }
+
+/**
+ * Searches sent to the worker and not yet answered, in the order it runs them. Only the first
+ * is running: when it takes too long, that is the one to blame, not the latest asked.
+ */
+export class PendingSearches {
+  private list: { id: number; key: string }[] = []
+
+  sent(id: number, key: string) {
+    this.list.push({ id, key })
+  }
+  /** The worker answers in order: an answer for `id` also settles any before it. */
+  answered(id: number) {
+    this.list = this.list.filter((p) => p.id > id)
+  }
+  /** The search the worker is running now. */
+  running(): { id: number; key: string } | undefined {
+    return this.list[0]
+  }
+  clear() {
+    this.list = []
+  }
+}

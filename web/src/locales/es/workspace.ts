@@ -317,8 +317,8 @@ export default {
   'Match whole word': 'Palabra completa',
   'Use regular expression': 'Usar expresión regular',
   'Invalid regular expression': 'Expresión regular no válida',
-  'This search took too long and was stopped. Try a simpler regular expression.':
-    'Esta búsqueda tardaba demasiado y se ha detenido. Prueba con una expresión regular más sencilla.',
+  'This search took too long and was stopped.': 'Esta búsqueda tardaba demasiado y se ha detenido.',
+  'Try a simpler regular expression.': 'Prueba con una expresión regular más sencilla.',
   'No results': 'Sin resultados',
   '{n} result': '{n} resultado',
   '{n} results': '{n} resultados',

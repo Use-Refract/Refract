@@ -1,7 +1,7 @@
 // Run with: node --test web/src/lib/search.test.ts
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { compileQuery, makePreview, SearchIndex, searchFiles, type SearchOptions } from './search.ts'
+import { compileQuery, makePreview, PendingSearches, SearchIndex, searchFiles, type SearchOptions } from './search.ts'
 
 const opts = (query: string, o: Partial<SearchOptions> = {}): SearchOptions => ({
   query,
@@ -123,4 +123,48 @@ test('the index lets open buffers override fetched files', () => {
   assert.equal(ix.search(opts('new')).matches.length, 0)
   ix.delete('b.tex')
   assert.equal(ix.search(opts('old')).matches.length, 1)
+})
+
+test('a single huge line with many matches is scanned in linear time', () => {
+  const text = 'ab '.repeat(40_000) // 120 KB, 40k matches on one line
+  const started = performance.now()
+  const r = searchFiles(new Map([['a.tex', text]]), opts('ab'))
+  const ms = performance.now() - started
+  assert.equal(r.matches.length, 2000)
+  assert.equal(r.more, 38_000)
+  assert.equal(r.counts[0].count, 40_000)
+  assert.ok(ms < 500, `took ${ms} ms`)
+  const m = r.matches[1999]
+  assert.equal(text.slice(m.col, m.col + m.length), 'ab')
+})
+
+test('lines ending in \\n, \\r\\n and lone \\r give the right previews', () => {
+  const r = searchFiles(new Map([['a.tex', 'one x\r\ntwo x\rthree x\nfour x']]), opts('x'))
+  assert.deepEqual(
+    r.matches.map((m) => [m.line, m.preview]),
+    [
+      [1, 'one x'],
+      [2, 'two x'],
+      [3, 'three x'],
+      [4, 'four x'],
+    ],
+  )
+})
+
+test('pending searches: the first unanswered one is the one running', () => {
+  const p = new PendingSearches()
+  p.sent(1, 'a')
+  p.sent(2, 'b')
+  assert.equal(p.running()?.key, 'a')
+  p.answered(1)
+  assert.equal(p.running()?.key, 'b')
+  p.answered(2)
+  assert.equal(p.running(), undefined)
+  p.sent(3, 'c')
+  p.sent(4, 'd')
+  p.answered(4) // an answer settles those before it too
+  assert.equal(p.running(), undefined)
+  p.sent(5, 'e')
+  p.clear()
+  assert.equal(p.running(), undefined)
 })
