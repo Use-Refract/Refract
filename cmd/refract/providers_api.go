@@ -16,7 +16,7 @@ type providerView struct {
 }
 
 func (a *api) listProviders(w http.ResponseWriter, r *http.Request) {
-	cs, err := a.providers.List(r.Context(), requestUser(r.Context()))
+	cs, unreadable, err := a.providers.Load(r.Context(), requestUser(r.Context()))
 	if err != nil {
 		httpError(w, err, http.StatusInternalServerError)
 		return
@@ -26,7 +26,7 @@ func (a *api) listProviders(w http.ResponseWriter, r *http.Request) {
 		out[i] = providerView{Config: c, HasKey: c.APIKey != ""}
 		out[i].APIKey = ""
 	}
-	writeJSON(w, map[string]any{"kinds": providers.KindsFor(!a.publicOnly), "configured": out})
+	writeJSON(w, map[string]any{"kinds": providers.KindsFor(!a.publicOnly), "configured": out, "unreadable": unreadable})
 }
 
 func (a *api) saveProvider(w http.ResponseWriter, r *http.Request) {

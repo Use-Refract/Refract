@@ -1,6 +1,7 @@
 package projects
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -268,5 +269,26 @@ func TestPullKeepsEditsSavedDuringFetch(t *testing.T) {
 	}
 	if out, _ := git(ctx, s.Path(id), "status", "--porcelain"); out != "" {
 		t.Errorf("edit not committed, or a merge left in progress: %q", out)
+	}
+}
+
+// Restored with another secret key, the remote reads as none and can be set
+// up again (#107).
+func TestRemoteSealedWithAnotherKey(t *testing.T) {
+	ctx := ownerCtx
+	s, id := newTurnProject(t)
+	s.Key = bytes.Repeat([]byte{1}, 32)
+	if err := s.SetRemote(ctx, id, Remote{URL: "https://github.com/a/b.git", Token: "tok"}, true); err != nil {
+		t.Fatal(err)
+	}
+	s.Key = bytes.Repeat([]byte{2}, 32)
+	if _, err := s.Remote(ctx, id); !errors.Is(err, ErrNoRemote) {
+		t.Fatalf("remote: %v", err)
+	}
+	if err := s.SetRemote(ctx, id, Remote{URL: "https://github.com/a/c.git"}, true); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := s.Remote(ctx, id); err != nil || r.URL != "https://github.com/a/c.git" || r.Token != "" {
+		t.Fatalf("after set: %+v, %v", r, err)
 	}
 }

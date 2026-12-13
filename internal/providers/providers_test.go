@@ -1,6 +1,7 @@
 package providers
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -367,5 +368,43 @@ func TestRouterWithoutChatGPT(t *testing.T) {
 		if !errors.As(err, &ae) || ae.Kind != ai.ErrNotSignedIn {
 			t.Errorf("%s: %v", slug, err)
 		}
+	}
+}
+
+// Restored with another secret key, the providers read as none (and say so),
+// and saving or deleting replaces the record instead of failing (#107).
+func TestStoreSealedWithAnotherKey(t *testing.T) {
+	db, err := store.Open(filepath.Join(t.TempDir(), "p.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	ctx := context.Background()
+	old := &Store{DB: db, Key: bytes.Repeat([]byte{1}, 32)}
+	if err := old.Save(ctx, "u1", Config{ID: "oa", Kind: "openai", APIKey: "sk-old"}); err != nil {
+		t.Fatal(err)
+	}
+	s := &Store{DB: db, Key: bytes.Repeat([]byte{2}, 32)}
+	cs, unreadable, err := s.Load(ctx, "u1")
+	if err != nil || len(cs) != 0 || !unreadable {
+		t.Fatalf("load = %+v, %v, %v", cs, unreadable, err)
+	}
+	if cs, err := s.List(ctx, "u1"); err != nil || len(cs) != 0 {
+		t.Fatalf("list = %+v, %v", cs, err)
+	}
+	if err := s.Delete(ctx, "u1", "oa"); err != nil {
+		t.Fatal(err)
+	}
+	if _, unreadable, err := s.Load(ctx, "u1"); err != nil || unreadable {
+		t.Fatalf("after delete: %v, %v", unreadable, err)
+	}
+
+	old.Save(ctx, "u2", Config{ID: "oa", Kind: "openai", APIKey: "sk-old"})
+	if err := s.Save(ctx, "u2", Config{ID: "an", Kind: "anthropic", APIKey: "sk-new"}); err != nil {
+		t.Fatal(err)
+	}
+	cs, unreadable, err = s.Load(ctx, "u2")
+	if err != nil || unreadable || len(cs) != 1 || cs[0].APIKey != "sk-new" {
+		t.Fatalf("after save: %+v, %v, %v", cs, unreadable, err)
 	}
 }
