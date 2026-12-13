@@ -1,7 +1,8 @@
 // Run with: node --test web/src/lib/pdfjs-legacy.test.ts
 // The PDF viewer must work in browsers without the newest built-ins: pdf.js's default build
 // calls Uint8Array.prototype.toHex on every document (Chrome 140+, Safari 18.2+), so on an
-// older browser every PDF failed with "toHex is not a function".
+// older browser every PDF failed with "toHex is not a function". The legacy build still calls
+// Promise.withResolvers (Safari 17.4), which macOS 13's WebKit lacks: lib/pdfjs-polyfills adds it.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -11,6 +12,7 @@ import { readFileSync } from 'node:fs'
 const proto = Uint8Array.prototype as unknown as Record<string, unknown>
 for (const name of ['toHex', 'toBase64', 'setFromHex', 'setFromBase64']) delete proto[name]
 for (const name of ['fromHex', 'fromBase64']) delete (Uint8Array as unknown as Record<string, unknown>)[name]
+delete (Promise as unknown as Record<string, unknown>).withResolvers
 
 // A one-page PDF with a correct cross-reference table.
 function minimalPdf(): Uint8Array {
@@ -32,15 +34,33 @@ function minimalPdf(): Uint8Array {
   return new TextEncoder().encode(pdf)
 }
 
-test('the viewer loads the legacy build of pdf.js and its worker', () => {
+test('the viewer loads the polyfills, then the legacy build of pdf.js, and its own worker', () => {
   const source = readFileSync(new URL('../PdfViewer.tsx', import.meta.url), 'utf8')
-  assert.match(source, /from 'pdfjs-dist\/legacy\/build\/pdf\.mjs'/)
-  assert.match(source, /from 'pdfjs-dist\/legacy\/build\/pdf\.worker\.min\.mjs\?url'/)
+  const polyfills = source.indexOf("import '@/lib/pdfjs-polyfills'")
+  const legacy = source.indexOf("from 'pdfjs-dist/legacy/build/pdf.mjs'")
+  assert.ok(polyfills >= 0 && legacy > polyfills, 'the polyfills are imported before pdf.js')
+  assert.match(source, /from '@\/lib\/pdf\.worker\?worker&url'/)
   assert.doesNotMatch(source, /from 'pdfjs-dist\/build\//)
   assert.doesNotMatch(source, /import \* as pdfjs from 'pdfjs-dist'/)
+  const worker = readFileSync(new URL('./pdf.worker.ts', import.meta.url), 'utf8')
+  const wp = worker.indexOf("import './pdfjs-polyfills'")
+  const wl = worker.indexOf("import 'pdfjs-dist/legacy/build/pdf.worker.min.mjs'")
+  assert.ok(wp >= 0 && wl > wp, 'the worker loads the polyfills before pdf.js')
 })
 
-test('the legacy build opens a PDF without Uint8Array hex and base64 built-ins', async () => {
+test('Promise.withResolvers polyfill', async () => {
+  const { promiseWithResolvers } = await import('./pdfjs-polyfills.ts')
+  const ok = promiseWithResolvers.call<PromiseConstructor, [], ReturnType<typeof promiseWithResolvers<number>>>(Promise)
+  ok.resolve(3)
+  assert.equal(await ok.promise, 3)
+  const bad = promiseWithResolvers.call(Promise)
+  bad.reject(new Error('no'))
+  await assert.rejects(bad.promise, /no/)
+  assert.equal(typeof (Promise as { withResolvers?: unknown }).withResolvers, 'function')
+})
+
+test('the legacy build opens a PDF without Uint8Array hex and base64 built-ins, nor Promise.withResolvers', async () => {
+  await import('./pdfjs-polyfills.ts')
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
   pdfjs.GlobalWorkerOptions.workerSrc = new URL(import.meta.resolve('pdfjs-dist/legacy/build/pdf.worker.mjs')).href
   const task = pdfjs.getDocument({ data: minimalPdf(), verbosity: 0 })
