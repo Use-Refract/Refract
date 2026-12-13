@@ -270,6 +270,10 @@ jobs:
           path: dist
           pattern: '!*.dockerbuild'
           merge-multiple: true
+      # tools.yml's intermediate artifacts (the TeX seed's folders and the biber trees) are
+      # already inside the tool archives: they are not release assets.
+      - name: Drop build-only artifacts
+        run: rm -rf dist/tex-seed dist/licenses dist/biber-*.tar.gz
       # A release lacking a required tool or licence in any archive stops here;
       # the targets without an archive are listed in the attached gaps file.
       - name: Check the tool archives
