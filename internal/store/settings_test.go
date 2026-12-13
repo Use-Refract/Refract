@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"errors"
+	"log/slog"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -55,5 +58,37 @@ func TestSettings(t *testing.T) {
 		if got, _ := GetSetting(ctx, db, "k"); got != v {
 			t.Fatalf("got %q, want %q", got, v)
 		}
+	}
+}
+
+// A value sealed with another key (a restore with a new REFRACT_SECRET_KEY) or
+// damaged is ErrUnreadable, and Unreadable logs it once per setting, without
+// the value.
+func TestUnsealWithAnotherKeyIsUnreadable(t *testing.T) {
+	a, b := make([]byte, 32), make([]byte, 32)
+	rand.Read(a)
+	rand.Read(b)
+	sealed, _ := Seal(a, []byte("secret"), "user/u/providers")
+	for name, v := range map[string]string{"other key": sealed, "damaged": "not base64!"} {
+		if _, err := Unseal(b, v, "user/u/providers"); !errors.Is(err, ErrUnreadable) {
+			t.Fatalf("%s: err = %v", name, err)
+		}
+	}
+
+	var logs bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	defer slog.SetDefault(old)
+	_, err := Unseal(b, sealed, "user/u/once")
+	for range 3 {
+		if !Unreadable(err, "user/u/once") {
+			t.Fatal("not unreadable")
+		}
+	}
+	if n := strings.Count(logs.String(), "can't be read"); n != 1 || strings.Contains(logs.String(), sealed) || !strings.Contains(logs.String(), "user/u/once") {
+		t.Fatalf("logged %d times: %s", n, logs.String())
+	}
+	if Unreadable(errors.New("database is locked"), "user/u/once") || Unreadable(nil, "k") {
+		t.Fatal("other errors are not unreadable")
 	}
 }

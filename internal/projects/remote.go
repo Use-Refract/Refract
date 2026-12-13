@@ -232,7 +232,9 @@ func (s *Service) Remote(ctx context.Context, id string) (*Remote, error) {
 		return nil, ErrNoRemote
 	}
 	plain, err := store.Unseal(s.Key, sealed, remoteKey(id))
-	if err != nil {
+	if store.Unreadable(err, remoteKey(id)) {
+		return nil, ErrNoRemote // sealed with another key: set it up again, which replaces it
+	} else if err != nil {
 		return nil, err
 	}
 	var r Remote

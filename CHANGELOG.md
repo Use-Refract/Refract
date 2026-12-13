@@ -36,6 +36,7 @@ Notable changes to Refract. The format follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- After a restore with a different `REFRACT_SECRET_KEY`, credentials that can't be read back no longer lock the account out: API providers, ChatGPT, the GitHub account and project remotes show as not connected and can be connected again (Settings explains it for API providers), instead of failing with a server error. The log names each unreadable credential once.
 - A second `refract local` (or `--status`) started while the first one was writing its lock file could report that it "has not recorded an address" instead of waiting for it to finish starting.
 - A compile that produces the PDF despite TeX errors now saves a version in the history too. Documents imported from Prism often keep a recoverable error on every build, and until now their history never grew.
 

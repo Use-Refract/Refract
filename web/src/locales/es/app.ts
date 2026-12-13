@@ -38,6 +38,8 @@ export default {
   'API providers': 'Proveedores por API',
   'Models from configured providers appear in the model picker.':
     'Los modelos de los proveedores configurados aparecen en el selector de modelos.',
+  "Your saved providers can't be read: this server now uses a different encryption key. Add them again; their API keys are needed.":
+    'No se pueden leer tus proveedores guardados: este servidor usa ahora otra clave de cifrado. Vuelve a añadirlos; harán falta sus claves de API.',
   'key saved': 'clave guardada',
   Test: 'Probar',
   Edit: 'Editar',
