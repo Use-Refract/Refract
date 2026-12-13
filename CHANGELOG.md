@@ -26,6 +26,7 @@ Notable changes to Refract. The format follows [Keep a Changelog](https://keepac
 
 ### Changed
 
+- Built with Go 1.27.5, which fixes vulnerabilities in Go's `net/http`, its HTTP/2 support and `encoding/json` (GO-2026-7038, GO-2026-7049, GO-2026-7051, GO-2026-7052).
 - With `REFRACT_AUTH=cloudflare`, Refract warns at startup if the compile queue wait is unlimited or the wait and compile timeout together exceed 95 seconds. The warning suggests settings that fit within the threshold.
 - Refract moved to the [Use-Refract](https://github.com/Use-Refract) organization: the repository is `Use-Refract/Refract`, and the Docker image is published as `ghcr.io/use-refract/refract` (images up to v0.2.0 stay at `ghcr.io/ponytojas/refract`). The macOS app looks for updates in the new repository; old links redirect. The Homebrew tap moved too: `brew install use-refract/tap/refract` (taps added as `ponytojas/tap` keep updating through GitHub's redirect).
 - `refract login` points to **Settings → Assistant** and no longer tells you to set `REFRACT_ALLOWED_SUBJECT`, which stays optional. When plan usage isn't granted, the app says to sign in again instead of naming the command.
