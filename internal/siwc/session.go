@@ -239,7 +239,9 @@ func (s *Session) load(ctx context.Context) (*Credentials, error) {
 		return nil, err
 	}
 	pt, err := store.Unseal(s.Key, sealed, s.key(credKey))
-	if err != nil {
+	if store.Unreadable(err, s.key(credKey)) {
+		return nil, nil // sealed with another key: not signed in, signing in replaces it
+	} else if err != nil {
 		return nil, err
 	}
 	var c Credentials
