@@ -709,3 +709,21 @@ func TestEmbeddedStartReportsATerminalInstanceAsOpen(t *testing.T) {
 		t.Fatalf("embedded start: %q (%v)", out, err)
 	}
 }
+
+// A holder rewriting its lock file (truncate, then write) must not look like
+// one that never recorded anything: a read in between keeps what was seen.
+func TestCheckInstanceKeepsStartingAcrossRewrites(t *testing.T) {
+	dir := t.TempDir()
+	l, _, _ := lockInstance(dir) // records its pid: starting
+	defer l.Release()
+	oldWait := instanceWait
+	instanceWait = 50 * time.Millisecond
+	defer func() { instanceWait = oldWait }()
+	time.AfterFunc(150*time.Millisecond, func() { l.f.Truncate(0) }) // mid-rewrite, for longer than a poll
+	time.AfterFunc(400*time.Millisecond, func() { l.write(instanceInfo{PID: os.Getpid()}) })
+	start := time.Now()
+	st := checkInstance(context.Background(), dir, 600*time.Millisecond)
+	if st.State != stateStarting || st.PID != os.Getpid() || time.Since(start) < 600*time.Millisecond {
+		t.Fatalf("state = %q, pid = %d after %v", st.State, st.PID, time.Since(start))
+	}
+}
