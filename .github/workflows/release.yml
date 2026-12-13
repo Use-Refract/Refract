@@ -202,7 +202,8 @@ jobs:
           name="refract-${GITHUB_REF_NAME}-${GOOS}-${GOARCH}"
           exe=refract
           if [ "$GOOS" = windows ]; then
-            unzip -q "$name.zip"
+            # windows-latest's bash has no unzip (since the 2026-12 runner images).
+            powershell -NoProfile -Command "Expand-Archive -Path '$name.zip' -DestinationPath ."
             exe=refract.exe
           else
             tar -xzf "$name.tar.gz"
