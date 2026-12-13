@@ -38,9 +38,13 @@ test('article citations jump to the bibliography, including after zoom and recom
   await citation.press('Enter')
   await expect(references).toBeInViewport()
   await compile(page)
-  await pager.fill('1')
-  await citation.click()
-  await expect(references).toBeInViewport()
+  // The old PDF stays on screen until the new one is loaded, and the viewer drops a jump that a
+  // newer document supersedes (then restores the scroll position): click again, as a person would.
+  await expect(async () => {
+    await pager.fill('1')
+    await citation.click()
+    await expect(references).toBeInViewport({ timeout: 2_000 })
+  }).toPass()
   const back = page.getByRole('button', { name: 'Return to citation on page 1', exact: true })
   await expect(back).toBeVisible()
   const pdfScroller = page.locator('[data-page="1"]').locator('..')
