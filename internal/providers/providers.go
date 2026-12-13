@@ -140,17 +140,29 @@ type Store struct {
 
 func storeKey(user string) string { return store.UserKey(user, "providers") }
 
+// List returns the user's configs. A record sealed with another secret key
+// reads as none, so saving or deleting replaces it.
 func (s *Store) List(ctx context.Context, user string) ([]Config, error) {
+	cs, _, err := s.Load(ctx, user)
+	return cs, err
+}
+
+// Load is List that also tells whether the stored record was sealed with
+// another secret key (it then returns no configs), so Settings can ask to add
+// the providers again.
+func (s *Store) Load(ctx context.Context, user string) ([]Config, bool, error) {
 	sealed, err := store.GetSetting(ctx, s.DB, storeKey(user))
 	if err != nil || sealed == "" {
-		return []Config{}, err
+		return []Config{}, false, err
 	}
 	plain, err := store.Unseal(s.Key, sealed, storeKey(user))
-	if err != nil {
-		return nil, err
+	if store.Unreadable(err, storeKey(user)) {
+		return []Config{}, true, nil
+	} else if err != nil {
+		return nil, false, err
 	}
 	var cs []Config
-	return cs, json.Unmarshal(plain, &cs)
+	return cs, false, json.Unmarshal(plain, &cs)
 }
 
 func (s *Store) write(ctx context.Context, user string, cs []Config) error {
