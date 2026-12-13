@@ -127,9 +127,6 @@ func (l *Logins) Start(ctx context.Context, s *Session, fresh bool) (Started, er
 		if err != nil {
 			st = failure(run, err)
 			slog.Info("chatgpt sign-in did not complete", "kind", st.Kind)
-			if !gotURL {
-				failed <- err
-			}
 		} else {
 			slog.Info("chatgpt sign-in completed", "plan_granted", c.PlanGranted())
 		}
@@ -139,6 +136,10 @@ func (l *Logins) Start(ctx context.Context, s *Session, fresh bool) (Started, er
 		}
 		l.setState(s.Owner, st)
 		l.mu.Unlock()
+		// Only now: Start returns this error, and Status must already say why.
+		if err != nil && !gotURL {
+			failed <- err
+		}
 	}()
 	select {
 	case st := <-urls:
