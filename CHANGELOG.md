@@ -37,6 +37,7 @@ Notable changes to Refract. The format follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- Signing in to ChatGPT when its port is taken could keep showing "waiting" for a moment after the error, because the error was returned before the sign-in's state was recorded.
 - The sidebar tabs (Files, Chats, Search) no longer cut their labels off: when the sidebar is too narrow for every label (as it is by default), the active tab keeps its label and the others show their icon, with their name in the tooltip and for screen readers.
 - The PDF viewer works in browsers that are a year or two old (for example Edge 137, or Safari before 18.2, the system web view of an older macOS), where every PDF failed with "toHex is not a function" although the compile succeeded.
 - After a restore with a different `REFRACT_SECRET_KEY`, credentials that can't be read back no longer lock the account out: API providers, ChatGPT, the GitHub account and project remotes show as not connected and can be connected again (Settings explains it for API providers), instead of failing with a server error. The log names each unreadable credential once.
