@@ -6,6 +6,7 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   build: { chunkSizeWarningLimit: 3000 }, // one app bundle (CodeMirror, pdf.js) is fine
+  worker: { format: 'es' }, // pdf.js starts its worker as a module (lib/pdf.worker.ts)
   resolve: { alias: { '@': decodeURIComponent(new URL('./src', import.meta.url).pathname) } },
   server: {
     proxy: {
