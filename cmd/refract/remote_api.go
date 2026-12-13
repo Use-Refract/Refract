@@ -185,7 +185,9 @@ func (a *remoteAPI) account(ctx context.Context, user string) (*githubAccount, e
 		return nil, err
 	}
 	plain, err := store.Unseal(a.key, sealed, githubKey(user))
-	if err != nil {
+	if store.Unreadable(err, githubKey(user)) {
+		return nil, nil // sealed with another key: not connected, connecting replaces it
+	} else if err != nil {
 		return nil, err
 	}
 	var acc githubAccount

@@ -1,6 +1,7 @@
 package siwc
 
 import (
+	"bytes"
 	"context"
 	"crypto"
 	"crypto/rand"
@@ -359,4 +360,30 @@ func TestLogin(t *testing.T) {
 			t.Fatal("accepted an id token with the wrong nonce")
 		}
 	})
+}
+
+// Restored with another secret key, ChatGPT reads as not signed in, and signing
+// in again (here: keeping a new registration) replaces the record (#107).
+func TestSessionSealedWithAnotherKey(t *testing.T) {
+	s := newSession(t, newFakeAuth(t))
+	ctx := context.Background()
+	if err := s.save(ctx, &Credentials{ClientID: "c", RefreshToken: "r"}); err != nil {
+		t.Fatal(err)
+	}
+	s.Key = bytes.Repeat([]byte{9}, 32)
+	if c, err := s.Credentials(ctx); err != nil || c != nil {
+		t.Fatalf("credentials = %+v, %v", c, err)
+	}
+	if _, err := s.AccessToken(ctx, false); !errors.Is(err, ErrNotSignedIn) {
+		t.Fatalf("access token: %v", err)
+	}
+	if err := s.SignOut(ctx); err != nil {
+		t.Fatalf("sign out: %v", err)
+	}
+	if err := s.SaveRegistration(ctx, "c2"); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := s.Credentials(ctx); err != nil || c == nil || c.ClientID != "c2" {
+		t.Fatalf("after registration: %+v, %v", c, err)
+	}
 }

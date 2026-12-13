@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   CheckCircle2,
   Code2,
+  AlertTriangle,
   Copy,
   ExternalLink,
   GitBranch,
@@ -775,7 +776,8 @@ type Kind = {
   key_help_url?: string
 }
 type ProviderConfig = { id: string; kind: string; name: string; base_url?: string; models?: string[]; has_key: boolean }
-type ProvidersState = { kinds: Kind[]; configured: ProviderConfig[] }
+// unreadable: the saved providers were sealed with another secret key (a restore with a new key).
+type ProvidersState = { kinds: Kind[]; configured: ProviderConfig[]; unreadable?: boolean }
 type Draft = {
   id: string
   kind: string
@@ -914,6 +916,19 @@ function Providers({ onChange }: { onChange: () => void }) {
       title={t('API providers')}
       description={t('Models from configured providers appear in the model picker.')}
     >
+      {state.unreadable ? (
+        <div
+          role="status"
+          className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm"
+        >
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+          <span>
+            {t(
+              "Your saved providers can't be read: this server now uses a different encryption key. Add them again; their API keys are needed.",
+            )}
+          </span>
+        </div>
+      ) : null}
       {state.configured.map((c) => (
         <SettingsRow
           key={c.id}
