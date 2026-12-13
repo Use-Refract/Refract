@@ -324,6 +324,14 @@ func TestCheckSource(t *testing.T) {
 		{"svg", `\RequirePackage{svg}`, []string{"shell-escape"}},
 		{"commented out", `% \setmainfont{Open Sans}`, nil},
 		{"escaped percent is not a comment", `50\% \setmainfont{Open Sans}`, nil},
+		{"pdftex parameter", "\\pdfminorversion=7\n\\documentclass{book}", []string{"pdftex-only"}},
+		{"pdftex parameter with spaces", `\pdfinclusioncopyfonts = 1`, []string{"pdftex-only"}},
+		{"pdftex parameter guarded", `\ifdefined\pdfminorversion\pdfminorversion=7\relax\fi`, nil},
+		{"pdftex parameter guarded on the line before", "\\ifx\\pdfoutput\\undefined\\else\n  \\pdfoutput=1\n\\fi", nil},
+		{"guard for another parameter", `\ifdefined\pdfoutput\fi \pdfminorversion=7`, []string{"pdftex-only"}},
+		{"page size works in XeTeX", `\pdfpagewidth=\paperwidth \pdfpageheight=\paperheight`, nil},
+		{"pdftex parameter commented out", `% \pdfoutput=1`, nil},
+		{"pdftex primitive used, not set", `\ifnum\pdfstrcmp{a}{b}=0 \fi`, nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
