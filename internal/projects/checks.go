@@ -25,7 +25,12 @@ var (
 	rePackage = regexp.MustCompile(`\\(?:usepackage|RequirePackage)\s*(\[[^\]]*\])?\s*\{([^}]*)\}`)
 	reBibtex  = regexp.MustCompile(`backend\s*=\s*bibtex\b`)
 	reFontExt = regexp.MustCompile(`(?i)\.(otf|ttf|ttc|pfb)$`)
+	// A pdfTeX parameter set directly: \pdfoutput=1, \pdfminorversion=7, \pdfinclusioncopyfonts=1.
+	rePdfAssign = regexp.MustCompile(`\\(pdf[A-Za-z]+)\s*=`)
 )
+
+// xetexPdfParams are the \pdf… parameters XeTeX has too: setting them works.
+var xetexPdfParams = []string{"pdfpagewidth", "pdfpageheight"}
 
 var shellEscapePackages = []string{"minted", "pythontex", "svg"}
 
@@ -89,7 +94,28 @@ func checkSource(file, src string, exists func(rel string) bool, biber bool) []W
 			}
 		}
 	}
+	// Overleaf compiles with pdfLaTeX by default; Tectonic is XeTeX, which has no such parameters,
+	// so the line is an "Undefined control sequence" before \documentclass. Guarded lines
+	// (\ifdefined\pdfminorversion …\fi) work, as arXiv often writes them.
+	for _, m := range rePdfAssign.FindAllStringSubmatchIndex(src, -1) {
+		name := sub(src, m, 1)
+		if slices.Contains(xetexPdfParams, name) || pdfGuarded(src[max(0, m[0]-200):m[0]], name) {
+			continue
+		}
+		add(m[0], "pdftex-only", `\`+name+` exists only in pdfLaTeX (Overleaf's usual compiler); Refract compiles with XeLaTeX, where this line is an error. Delete it, or keep it for pdfLaTeX by writing \ifdefined\`+name+` … \fi around it.`)
+	}
 	return out
+}
+
+// pdfGuarded reports whether before (the text just ahead of a \name= assignment) opens a test
+// that \name exists, so the assignment is skipped where it doesn't.
+func pdfGuarded(before, name string) bool {
+	for _, g := range []string{`\ifdefined\` + name, `\ifx\` + name, `\ifcsname ` + name, `\@ifundefined{` + name + `}`, `\ifdefined \` + name} {
+		if strings.Contains(before, g) {
+			return true
+		}
+	}
+	return false
 }
 
 // optValue returns key's value in a fontspec option list ("Path = fonts/, ...").
