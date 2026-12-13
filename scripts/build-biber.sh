@@ -9,7 +9,8 @@
 # tarballs, for the source offer). Needs a C compiler, make, patch, tar, xz and
 # curl; cpanminus is downloaded at its pinned version. On Linux build it with
 # scripts/build-biber-linux.sh, which runs this script in a pinned glibc 2.28
-# image, so the tree runs on any distribution from the last few years.
+# image, so the tree runs on any distribution from the last few years. The Docker image
+# (Alpine, musl) runs it in a stage of the Dockerfile.
 #
 # Choices: Tectonic runs a program named tectonic-biber found on its PATH, so the
 # wrapper has that name and lives in a folder of its own: that folder, and only
@@ -333,7 +334,7 @@ while IFS= read -r f; do
   else
     libs=$(ldd "$f" 2>/dev/null | awk '{print $1}' | grep -v -e '^linux-vdso' -e '^/lib' -e '^/usr/lib' \
       -e '^libc\.so' -e '^libm\.so' -e '^libdl\.so' -e '^libpthread\.so' -e '^libcrypt\.so' -e '^libutil\.so' \
-      -e '^libresolv\.so' -e '^librt\.so' -e '^ld-linux' || true)
+      -e '^libresolv\.so' -e '^librt\.so' -e '^ld-linux' -e '^libc\.musl-' || true)
   fi
   # shellcheck disable=SC2086  # one library per word
   [ -z "$libs" ] || bad="$bad

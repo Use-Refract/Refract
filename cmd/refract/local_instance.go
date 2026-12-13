@@ -207,10 +207,12 @@ func checkInstance(ctx context.Context, dataDir string, startingWait time.Durati
 	defer cancel()
 	since := time.Now()
 	listening := false
+	st.State = stateUnresponsive
 	for {
-		st.State, st.URL = stateUnresponsive, ""
-		// An empty or half-written file while the holder starts: retry.
+		// An empty or half-written file (the holder truncates it before each
+		// write): keep what the last good read said and retry.
 		if info, err := readInstanceInfo(dataDir); err == nil {
+			st.State, st.URL = stateUnresponsive, ""
 			st.PID, st.Version, st.Embedded = info.PID, info.Version, info.Embedded
 			switch {
 			case info.URL == "" && info.PID > 0:

@@ -255,7 +255,7 @@ Set `REFRACT_PUBLIC_URL` to the address people open Refract at: Refract then ref
 
 Each release publishes the image for amd64 and arm64 as `latest`, as `0.1` (the newest 0.1.x, which only gets fixes) and as the exact version, such as `0.1.0`. To build it yourself instead, run `docker build -t refract .` in this repository, or `make docker`, which also tests it for both architectures.
 
-**Keep the encryption key safe and stable.** It encrypts the stored ChatGPT credentials, API keys and git tokens. With a different key, those can't be read back and users have to connect again. For Docker secrets or systemd credentials, set `REFRACT_SECRET_KEY_FILE` to the key file path inside the service. See [Read secrets from files](#read-secrets-from-files).
+**Keep the encryption key safe and stable.** It encrypts the stored ChatGPT credentials, API keys and git tokens. With a different key, those can't be read back: they show as not connected (Settings says so for API providers), the log names each one once, and users connect again, which replaces them. For Docker secrets or systemd credentials, set `REFRACT_SECRET_KEY_FILE` to the key file path inside the service. See [Read secrets from files](#read-secrets-from-files).
 
 **Decide who you trust before you invite anyone.** By default (`REFRACT_PROFILE=personal`) Tectonic runs with the server's own permissions: a document can `\input` any file the server can read, including the database (accounts, sessions, encrypted credentials) and every other account's projects. That is fine for one person, or for people who would trust each other with all of that. If the people signing in don't, run the [team profile](#run-it-for-a-team): every compile is isolated, and Refract refuses to start if it can't be. Without it, Refract warns at startup when several accounts compile without isolation.
 
@@ -295,7 +295,7 @@ What the three `--security-opt` do, and why: bubblewrap builds each compile's sa
 
 To run it for a team without Docker, see [Run it without Docker](#run-it-without-docker).
 
-`scripts/smoke-team.sh <image>` checks a deployment like this one end to end: the refusals, a compile, and that one account's document can't see the database or another account's project (while the same probe sees both without the profile). Biber isn't available in the sandbox of this image yet: bibliographies need BibTeX (`natbib`, or `biblatex` with `backend=bibtex`). (With `REFRACT_BIBER_BIN` set, the sandbox mounts only that executable, read-only, as `/run/refract-biber/tectonic-biber` and puts that folder on its `PATH`; it must be self-contained or rely only on what the sandbox already mounts, such as `/usr`, otherwise bundle it. A bundled biber's own folder is mounted whole.)
+`scripts/smoke-team.sh <image>` checks a deployment like this one end to end: the refusals, a compile, and that one account's document can't see the database or another account's project (while the same probe sees both without the profile). The image carries biber 2.17 for `biblatex` (in `/usr/local/libexec/refract/biber/`, built for its Alpine), and the sandbox mounts its folder read-only. (With `REFRACT_BIBER_BIN` set, the sandbox mounts only that executable, read-only, as `/run/refract-biber/tectonic-biber` and puts that folder on its `PATH`; it must be self-contained or rely only on what the sandbox already mounts, such as `/usr`, otherwise bundle it. A bundled biber's own folder is mounted whole.)
 
 ### Run it without Docker
 

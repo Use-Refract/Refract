@@ -41,9 +41,12 @@ import {
 } from '@/lib/pdflinks'
 import PdfCitationLinks, { usePdfCitationLinks } from './PdfCitationLinks'
 import { t } from '@/lib/i18n'
-import * as pdfjs from 'pdfjs-dist'
+// The legacy build: the default one needs the newest browsers (Uint8Array.prototype.toHex
+// is Chrome 140, Safari 18.2), and without them every PDF fails to load. The Mac app runs
+// on the system WebKit from macOS 13, and `refract local` opens whatever browser is there.
+import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist'
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
