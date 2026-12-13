@@ -1,7 +1,8 @@
 #!/bin/sh
 # Team profile acceptance (REFRACT_PROFILE=team) on the Docker image:
 #   1. it refuses to start without sign-in, and without working isolation;
-#   2. with the offline bundle and the sandbox, it compiles a document;
+#   2. with the offline bundle and the sandbox, it compiles a document, and a biblatex one
+#      with the bundled biber;
 #   3. a document of one account can't see the database or another account's
 #      project, while the same probe does see them without the profile (so the
 #      probe itself works).
@@ -124,4 +125,13 @@ echo "$seen" | grep -q "own-project visible" || fail "a's document can't see its
 echo "$seen" | grep -q "database hidden" || fail "a's document can see the database"
 echo "$seen" | grep -q "other-project hidden" || fail "a's document can see b's project"
 docker logs "$ID" 2>&1 | grep -q '"sandbox":"bwrap"' || fail "the server didn't report the sandbox"
+
+echo "== team profile: biblatex with the bundled biber, inside the sandbox"
+bib=$(project a bib '\documentclass{article}\usepackage[style=authoryear]{biblatex}\addbibresource{refs.bib}\begin{document}\textcite{knuth1984}.\printbibliography\end{document}')
+printf '%s' '@book{knuth1984, author={Donald E. Knuth}, title={The TeXbook}, publisher={Addison-Wesley}, year={1984}}' |
+	api a PUT "/api/projects/$bib/file?path=refs.bib" @- >/dev/null
+res=$(api a POST "/api/projects/$bib/compile")
+echo "$res" | grep -q '"ok":true' || fail "the biblatex compile failed: $res"
+if echo "$res" | grep -q 'undefined-citation'; then fail "biber didn't resolve the citation: $res"; fi
+echo "biber resolved the citation in the sandbox: ok"
 echo "== all ok"

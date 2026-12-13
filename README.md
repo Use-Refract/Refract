@@ -295,7 +295,7 @@ What the three `--security-opt` do, and why: bubblewrap builds each compile's sa
 
 To run it for a team without Docker, see [Run it without Docker](#run-it-without-docker).
 
-`scripts/smoke-team.sh <image>` checks a deployment like this one end to end: the refusals, a compile, and that one account's document can't see the database or another account's project (while the same probe sees both without the profile). Biber isn't available in the sandbox of this image yet: bibliographies need BibTeX (`natbib`, or `biblatex` with `backend=bibtex`). (With `REFRACT_BIBER_BIN` set, the sandbox mounts only that executable, read-only, as `/run/refract-biber/tectonic-biber` and puts that folder on its `PATH`; it must be self-contained or rely only on what the sandbox already mounts, such as `/usr`, otherwise bundle it. A bundled biber's own folder is mounted whole.)
+`scripts/smoke-team.sh <image>` checks a deployment like this one end to end: the refusals, a compile, and that one account's document can't see the database or another account's project (while the same probe sees both without the profile). The image carries biber 2.17 for `biblatex` (in `/usr/local/libexec/refract/biber/`, built for its Alpine), and the sandbox mounts its folder read-only. (With `REFRACT_BIBER_BIN` set, the sandbox mounts only that executable, read-only, as `/run/refract-biber/tectonic-biber` and puts that folder on its `PATH`; it must be self-contained or rely only on what the sandbox already mounts, such as `/usr`, otherwise bundle it. A bundled biber's own folder is mounted whole.)
 
 ### Run it without Docker
 

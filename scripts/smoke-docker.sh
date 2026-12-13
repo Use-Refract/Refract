@@ -1,6 +1,7 @@
 #!/bin/sh
-# M0 acceptance: tools present, hello world compiles with the cache on /data
-# and SyncTeX works on Tectonic's output, server answers.
+# M0 acceptance: tools present, hello world compiles with the cache on /data,
+# SyncTeX works on Tectonic's output, a biblatex document resolves its citations
+# with the bundled biber, server answers and finds its tools.
 # Usage: scripts/smoke-docker.sh <image> [platform]
 set -eu
 IMAGE=$1
@@ -26,6 +27,21 @@ tectonic hello.tex --outdir out --synctex --keep-logs --untrusted --bundle "$REF
 test -s out/hello.pdf && test -s out/hello.synctex.gz && test -s out/hello.log
 test -d "$TECTONIC_CACHE_DIR/bundles"
 echo "pdf, synctex.gz, log and cache on /data: ok"
+'
+
+echo "== biblatex with the bundled biber"
+run '
+set -e
+mkdir -p /data/bib/out && cd /data/bib
+printf "%s\n" "\\documentclass{article}" "\\usepackage[style=authoryear]{biblatex}" "\\addbibresource{refs.bib}" \
+  "\\begin{document}" "\\textcite{knuth1984}." "\\printbibliography" "\\end{document}" > main.tex
+printf "%s\n" "@book{knuth1984, author={Donald E. Knuth}, title={The TeXbook}, publisher={Addison-Wesley}, year={1984}}" > refs.bib
+# As the server runs it: only the biber folder is added to the PATH.
+PATH=/usr/local/libexec/refract/biber:$PATH tectonic main.tex --outdir out --keep-logs --untrusted --bundle "$REFRACT_TECTONIC_BUNDLE" 2>&1 | tail -5
+# main.blg is the log of biber (Tectonic keeps it; the .bbl is an intermediate it drops).
+test -s out/main.pdf && grep -q "This is Biber 2.17" out/main.blg
+! grep -q "undefined" out/main.log
+echo "biber resolved the citations: ok"
 '
 
 echo "== synctex forward and inverse"
@@ -60,6 +76,12 @@ until [ "$(curl -fsS -m 5 "http://127.0.0.1:$PORT/healthz" 2>/dev/null)" = ok ];
 	sleep 1
 done
 echo "healthz: ok"
+if ! docker logs "$VOL" 2>&1 | grep '"msg":"tool"' | grep '"name":"biber"' | grep -q '"source":"bundled"'; then
+	echo "FAIL: the server didn't find the bundled biber" >&2
+	docker logs "$VOL" 2>&1 | grep -i tool >&2
+	exit 1
+fi
+echo "bundled biber found: ok"
 if ! curl -fsS -m 10 "http://127.0.0.1:$PORT/" | grep -q '<div id="root">'; then
 	echo "FAIL: the UI isn't served" >&2
 	exit 1
