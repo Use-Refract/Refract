@@ -26,6 +26,7 @@ Notable changes to Refract. The format follows [Keep a Changelog](https://keepac
 
 ### Changed
 
+- Built with Go 1.27.5, which fixes vulnerabilities in Go's `net/http`, its HTTP/2 support and `encoding/json` (GO-2026-7038, GO-2026-7049, GO-2026-7051, GO-2026-7052).
 - With `REFRACT_AUTH=cloudflare`, Refract warns at startup if the compile queue wait is unlimited or the wait and compile timeout together exceed 95 seconds. The warning suggests settings that fit within the threshold.
 - Refract moved to the [Use-Refract](https://github.com/Use-Refract) organization: the repository is `Use-Refract/Refract`, and the Docker image is published as `ghcr.io/use-refract/refract` (images up to v0.2.0 stay at `ghcr.io/ponytojas/refract`). The macOS app looks for updates in the new repository; old links redirect. The Homebrew tap moved too: `brew install use-refract/tap/refract` (taps added as `ponytojas/tap` keep updating through GitHub's redirect).
 - `refract login` points to **Settings → Assistant** and no longer tells you to set `REFRACT_ALLOWED_SUBJECT`, which stays optional. When plan usage isn't granted, the app says to sign in again instead of naming the command.
@@ -36,6 +37,7 @@ Notable changes to Refract. The format follows [Keep a Changelog](https://keepac
 ### Fixed
 
 - The PDF viewer works in browsers that are a year or two old (for example Edge 137, or Safari before 18.2, the system web view of an older macOS), where every PDF failed with "toHex is not a function" although the compile succeeded.
+- A second `refract local` (or `--status`) started while the first one was writing its lock file could report that it "has not recorded an address" instead of waiting for it to finish starting.
 - A compile that produces the PDF despite TeX errors now saves a version in the history too. Documents imported from Prism often keep a recoverable error on every build, and until now their history never grew.
 
 - `refract local` compiles its first PDF offline: the tools ship a TeX seed (the LaTeX files the built-in templates in English and Spanish, a plain article and a common set of packages need), which `refract local` verifies and copies into `tectonic-cache/` in the data folder at startup and again if the cache is emptied. Updates refresh only changed files and never touch projects, the database or the key; the installation can be read-only. `REFRACT_TEX_SEED` chooses another seed or `none`; the seed is skipped when `REFRACT_TECTONIC_BUNDLE` names another bundle or the compile sandbox is on. A document that needs a package that isn't cached says so when offline and keeps your text. Closes #92.
