@@ -223,8 +223,6 @@ The image is `ghcr.io/use-refract/refract` from the release after v0.2.0 on. Ver
 openssl rand -base64 32 > refract.key && chmod 600 refract.key   # once: keep this file
 docker run -d --name refract -p 127.0.0.1:8080:8080 -v refract-data:/data \
   -e REFRACT_SECRET_KEY="$(cat refract.key)" \
-  -e REFRACT_AUTH=none \
-  -e REFRACT_SECRET_KEY="$(openssl rand -base64 32)" \
   -e REFRACT_AUTH=none -e REFRACT_ALLOWED_HOSTS=localhost \
   ghcr.io/use-refract/refract
 ```

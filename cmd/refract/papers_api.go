@@ -123,13 +123,13 @@ func (a *papersAPI) cite(w http.ResponseWriter, r *http.Request) {
 		httpError(w, err, http.StatusBadGateway)
 		return
 	}
-	root, err := os.OpenRoot(a.projects.Path(p.ID))
-	if err != nil {
-		projectError(w, err)
-		return
-	}
-	defer root.Close()
-	got, err := refs.Cite(root, p.MainFile, ref)
+	// Under the project's lock: the editor may be saving this very .bib.
+	var got refs.Citation
+	err = a.projects.EditFiles(r.Context(), p.ID, func(root *os.Root) (bool, error) {
+		var err error
+		got, err = refs.Cite(root, p.MainFile, ref)
+		return got.Added, err
+	})
 	if err != nil {
 		projectError(w, err)
 		return

@@ -37,6 +37,8 @@ Notable changes to Refract. The format follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- Adding a citation could, in a rare race, overwrite a save of the same `.bib` file made at that moment. The bibliography is now read and written under the project's lock, like every other write, so the save waits and then reports the file changed instead of being lost; the project also shows as updated.
+- The README's Docker command for trying Refract passed `REFRACT_SECRET_KEY` twice, the second time a fresh random key, so the kept `refract.key` was never used and saved credentials couldn't be read after the container was recreated. It now uses `refract.key` only.
 - On macOS 13 and early macOS 14 (Safari before 17.4), the Mac app showed no PDF: pdf.js now needs `Promise.withResolvers` ("Could not load the PDF: TypeError: undefined is not a function") and `ArrayBuffer.prototype.transferToFixedLength` (without it every page came out blank). Both are polyfilled on the page and in pdf.js's worker.
 - Signing in to ChatGPT when its port is taken could keep showing "waiting" for a moment after the error, because the error was returned before the sign-in's state was recorded.
 - The sidebar tabs (Files, Chats, Search) no longer cut their labels off: when the sidebar is too narrow for every label (as it is by default), the active tab keeps its label and the others show their icon, with their name in the tooltip and for screen readers.
