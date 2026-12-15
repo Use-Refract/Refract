@@ -9,6 +9,7 @@ import { maskForSections } from './wordcount'
 class Scope extends RangeValue {}
 const scope = new Scope()
 const maxHeaders = 5
+const reindexDelay = 150 // ms without an edit before the document is read again
 
 function findScopes(doc: Text) {
   const source = doc.toString()
@@ -77,16 +78,19 @@ function stickyPanel(view: EditorView): Panel {
   dom.className = 'cm-sticky-scroll'
   dom.hidden = true
   dom.setAttribute('aria-hidden', 'true')
-  let indexedDoc: Text | undefined
+  // Finding the scopes reads the whole document, so typing doesn't wait for it: an edit moves
+  // the known scopes with the text, and the document is read again once the typing pauses.
+  let indexed = false
   let scopes = RangeSet.empty
+  let reindex: ReturnType<typeof setTimeout> | undefined
   let shownDoc: Text | undefined
   let shown: number[] = []
   const measure = {
     key: dom,
     read(view: EditorView) {
       const doc = view.state.doc
-      if (indexedDoc !== doc) {
-        indexedDoc = doc
+      if (!indexed) {
+        indexed = true
         scopes = findScopes(doc)
       }
       const height = view.defaultLineHeight
@@ -156,9 +160,18 @@ function stickyPanel(view: EditorView): Panel {
       refresh()
     },
     update(update) {
+      if (update.docChanged && indexed) {
+        scopes = scopes.map(update.changes)
+        clearTimeout(reindex)
+        reindex = setTimeout(() => {
+          indexed = false
+          refresh()
+        }, reindexDelay)
+      }
       if (update.docChanged || update.geometryChanged || update.viewportChanged) refresh()
     },
     destroy() {
+      clearTimeout(reindex)
       resize.disconnect()
       workspace?.style.removeProperty('--sticky-scroll-height')
       view.scrollDOM.removeEventListener('scroll', refresh)

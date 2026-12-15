@@ -163,6 +163,47 @@ test('persistence is isolated per project and file; stale manual offsets are dis
   assert.equal(loadLimits('project', 'main.tex', source).ranges[0].name, 'Contexto')
 })
 
+test('the text is stored, and read from the editor, only for a manual fragment', () => {
+  const values = new Map<string, string>()
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+    },
+  })
+  const source = String.raw`\subsection{Contexto}one two`
+  const section = findSections(source)[0]
+  const sectionLimit = { ...section, section: section.id, max: 1 }
+  let reads = 0
+  const doc = {
+    toString: () => {
+      reads++
+      return source
+    },
+  }
+  // Saved on every keystroke: with no limit, or only limits on sections, the document isn't serialized.
+  saveLimits('project', 'main.tex', doc, { rules: defaultRules, ranges: [] })
+  saveLimits('project', 'main.tex', doc, { rules: { ...defaultRules, titles: false }, ranges: [sectionLimit] })
+  assert.equal(reads, 0)
+  assert.equal(
+    [...values.values()].some((value) => value.includes('one two')),
+    false,
+  )
+  const loaded = loadLimits('project', 'main.tex', source)
+  assert.equal(loaded.rules.titles, false)
+  assert.equal(loaded.ranges[0].section, section.id)
+  // A fragment is tied to the exact text, next to a section limit too.
+  const fragment = { id: 'a', name: 'A', from: 0, to: 3, max: 2 }
+  saveLimits('project', 'main.tex', doc, { rules: defaultRules, ranges: [sectionLimit, fragment] })
+  assert.equal(reads, 1)
+  assert.equal(loadLimits('project', 'main.tex', source).ranges.length, 2)
+  assert.deepEqual(
+    loadLimits('project', 'main.tex', source + ' three').ranges.map((r) => r.id),
+    [section.id],
+  )
+})
+
 test('budget targeting includes headings, prefers nested budgets and has no outside fallback', () => {
   const source = String.raw`Preamble\section{Main}one two\subsection{Child}three four\section{Next}five six\end{document}`
   const ranges = findSections(source).map((s) => ({ ...s, section: s.id, max: 1 }))

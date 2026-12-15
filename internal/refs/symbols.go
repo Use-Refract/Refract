@@ -1,11 +1,13 @@
 package refs
 
 import (
+	"crypto/sha256"
 	"io/fs"
 	"path"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 )
 
 // Symbols is what the editor completes from: every \label, every BibTeX entry
@@ -55,11 +57,9 @@ func ScanSymbols(fsys fs.FS) Symbols {
 		if err != nil {
 			return nil
 		}
-		if ext == ".tex" {
-			s.Labels = append(s.Labels, texLabels(string(b))...)
-		} else {
-			s.Citations = append(s.Citations, BibEntries(string(b))...)
-		}
+		found := scans.scan(b, ext == ".bib")
+		s.Labels = append(s.Labels, found.labels...)
+		s.Citations = append(s.Citations, found.citations...)
 		return nil
 	})
 	for _, list := range []*[]string{&s.Labels, &s.Files} {
@@ -70,6 +70,75 @@ func ScanSymbols(fsys fs.FS) Symbols {
 	slices.SortStableFunc(s.Citations, byKey)
 	s.Citations = slices.CompactFunc(s.Citations, func(a, b BibEntry) bool { return a.Key == b.Key })
 	return s
+}
+
+// scans remembers what a file's content yields, by its SHA-256. The editor
+// asks for the symbols after every save, and a save changes one file: the
+// others are read and hashed, which is quick, and not parsed again.
+var scans = &scanCache{budget: 32 << 20}
+
+// scanCache is bounded by the size of the files it has parsed (the names cut
+// from a file keep its text in memory); the oldest go first.
+type scanCache struct {
+	budget int // bytes of file content, plus scanOverhead for each file
+
+	mu    sync.Mutex
+	used  int
+	items map[scanKey]scanned
+	order []scanKey // oldest first
+}
+
+type scanKey struct {
+	sum [sha256.Size]byte
+	bib bool // parsed as a bibliography, not as LaTeX
+}
+
+// scanOverhead is what a file costs the cache besides its text, so that many
+// versions of a small file can't grow it without bound either.
+const scanOverhead = 256
+
+// scanned is one file's part of Symbols. Its slices are shared: read only.
+type scanned struct {
+	labels    []string
+	citations []BibEntry
+	size      int
+}
+
+func (c *scanCache) scan(content []byte, bib bool) scanned {
+	key := scanKey{sha256.Sum256(content), bib}
+	c.mu.Lock()
+	found, ok := c.items[key]
+	c.mu.Unlock()
+	if ok {
+		return found
+	}
+	found = scanned{size: len(content) + scanOverhead}
+	if bib {
+		found.citations = BibEntries(string(content))
+	} else {
+		found.labels = texLabels(string(content))
+	}
+	if found.size > c.budget/4 {
+		return found // a few of these would be the whole cache
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, ok := c.items[key]; ok {
+		return found // parsed twice at once
+	}
+	if c.items == nil {
+		c.items = map[scanKey]scanned{}
+	}
+	c.items[key] = found
+	c.order = append(c.order, key)
+	c.used += found.size
+	for c.used > c.budget {
+		oldest := c.order[0]
+		c.order = c.order[1:]
+		c.used -= c.items[oldest].size
+		delete(c.items, oldest)
+	}
+	return found
 }
 
 // BibEntries lists the citable entries of a .bib file's content.

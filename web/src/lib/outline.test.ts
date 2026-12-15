@@ -236,3 +236,43 @@ test('absolute and outside-project includes mark counts as partial', async () =>
     assert.deepEqual(out.counts, { total: 1, sections: [], incomplete: true })
   }
 })
+
+test('lines are counted from the top of each file, past masked text and includes', async () => {
+  const main = [
+    '\\section{A}',
+    '',
+    '% \\section{no}',
+    '\\begin{verbatim}',
+    '\\section{literal}',
+    '\\end{verbatim}',
+    '\\subsection{B}',
+    '\\input{inc}',
+    'text',
+    '\\section{C}',
+  ].join('\n')
+  assert.deepEqual(
+    headingsIn(main, 'm.tex').map((h) => [h.title, h.line]),
+    [
+      ['A', 1],
+      ['B', 7],
+      ['C', 10],
+    ],
+  )
+  const o = await buildOutline('m.tex', reader({ 'm.tex': main, 'inc.tex': '\n\n\\section{I}' }))
+  assert.deepEqual(
+    o.headings.map((h) => [h.path, h.title, h.line]),
+    [
+      ['m.tex', 'A', 1],
+      ['m.tex', 'B', 7],
+      ['inc.tex', 'I', 3],
+      ['m.tex', 'C', 10],
+    ],
+  )
+  assert.deepEqual(o.marks['m.tex'], [
+    { line: 1, index: -1 },
+    { line: 1, index: 0 },
+    { line: 7, index: 1 },
+    { line: 9, index: 2 },
+    { line: 10, index: 3 },
+  ])
+})
