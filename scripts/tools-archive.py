@@ -181,7 +181,7 @@ def components(os_name, arch):
     if os_name == "darwin":
         names["git"] = {
             "version": lock["GIT_VERSION"],
-            "source": f"https://mirrors.edge.kernel.org/pub/software/scm/git/git-{lock['GIT_VERSION']}.tar.xz",
+            "source": f"https://www.kernel.org/pub/software/scm/git/git-{lock['GIT_VERSION']}.tar.xz",
             "sha256": lock["GIT_SOURCE_SHA256"],
             "license": "GPL-2.0-only (and LGPL-2.1)",
         }
