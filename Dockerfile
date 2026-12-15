@@ -28,14 +28,14 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags=
 # --- synctex CLI from the official parser sources (Tectonic ships none) ---
 # Pins (commit, zlib) are in packaging/tools.lock, shared with CI and the release;
 # scripts/build-synctex.sh compiles synctex with the pinned zlib statically.
-FROM alpine:3.24.4 AS synctex
+FROM alpine:3.25.0 AS synctex
 RUN apk upgrade --no-cache && apk add --no-cache build-base git curl
 COPY packaging/tools.lock /src/packaging/tools.lock
 COPY scripts/tools-common.sh scripts/build-synctex.sh /src/scripts/
 RUN /src/scripts/build-synctex.sh linux "$(case $(uname -m) in x86_64) echo amd64 ;; *) echo arm64 ;; esac)" /out/synctex
 
 # --- Tectonic, pinned official static build, checksum verified (packaging/tools.lock) ---
-FROM --platform=$BUILDPLATFORM alpine:3.24.4 AS tectonic
+FROM --platform=$BUILDPLATFORM alpine:3.25.0 AS tectonic
 ARG TARGETARCH
 ENV TOOLS_ROOT=/src
 RUN apk add --no-cache curl
@@ -50,7 +50,7 @@ RUN . /src/scripts/tools-common.sh \
 # --- biber 2.17 for biblatex (scripts/build-biber.sh), built in the runtime's own Alpine ---
 # The .deb and tarball tree is built for glibc; this image is musl, so it gets its own build. Each
 # architecture is built on its own runner, so this runs natively (it takes several minutes).
-FROM alpine:3.24.4 AS biber
+FROM alpine:3.25.0 AS biber
 # GNU wget: cpanm downloads with it, and BusyBox's refuses its options. zlib-dev: XML::LibXSLT
 # always links -lz (dropped again by --as-needed, see build-biber.sh).
 RUN apk add --no-cache build-base binutils coreutils curl patch tar wget xz zlib-dev
@@ -61,7 +61,7 @@ COPY scripts/tools-common.sh scripts/build-biber.sh /src/scripts/
 RUN /src/scripts/build-biber.sh /out && rm -rf /out/source
 
 # --- runtime ---
-FROM alpine:3.24.4
+FROM alpine:3.25.0
 # bubblewrap and prlimit (util-linux-misc) run the compile sandbox of the team profile.
 # apk upgrade takes the release branch's security fixes published since the base image.
 RUN apk upgrade --no-cache \
