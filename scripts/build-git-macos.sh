@@ -25,8 +25,16 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
 mkdir -p "$OUT/source"
-fetch "https://mirrors.edge.kernel.org/pub/software/scm/git/git-${GIT_VERSION}.tar.xz" \
-  "$GIT_SOURCE_SHA256" "$OUT/source/git-${GIT_VERSION}.tar.xz"
+# kernel.org's own server first, its mirror if that fails: the pinned checksum
+# decides either way. (In December 2026 the mirror answered 404 for every tarball.)
+fetched=
+for base in https://www.kernel.org/pub/software/scm/git https://mirrors.edge.kernel.org/pub/software/scm/git; do
+  if (fetch "$base/git-${GIT_VERSION}.tar.xz" "$GIT_SOURCE_SHA256" "$OUT/source/git-${GIT_VERSION}.tar.xz"); then
+    fetched=1
+    break
+  fi
+done
+[ -n "$fetched" ] || die "could not download git-${GIT_VERSION}.tar.xz from kernel.org or its mirror"
 tar -xJf "$OUT/source/git-${GIT_VERSION}.tar.xz" -C "$WORK"
 SRC="$WORK/git-${GIT_VERSION}"
 STAGE="$WORK/stage"
