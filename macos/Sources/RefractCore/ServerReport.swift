@@ -1,6 +1,6 @@
 import Foundation
 
-/// What `refract local --embedded` is: the contract in the README, "For packagers".
+/// What `refract local --embedded` is: the contract in docs/embedding.md.
 public struct ServerInfo: Equatable {
     public var url: URL?
     public var pid: Int?

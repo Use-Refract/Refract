@@ -1,6 +1,6 @@
 # One image: refract + tectonic + synctex + git + ripgrep + bubblewrap, non-root, data in /data.
 # It runs as REFRACT_PROFILE=personal by default; REFRACT_PROFILE=team isolates
-# compiles with bubblewrap (see "Run it for a team" in the README).
+# compiles with bubblewrap (see "Run it for a team" in docs/self-hosting.md).
 # Build for one platform with `docker build .`, or both with `make docker`.
 
 # --- frontend (platform-independent output, built natively) ---

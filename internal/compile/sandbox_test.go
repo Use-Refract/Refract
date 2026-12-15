@@ -260,7 +260,7 @@ echo pdf > "$out/main.pdf"
 
 // Real Tectonic in the sandbox, with a local bundle and a cache holding the
 // format file (packaging/server/prepare-bundle.sh): needs both in the
-// environment, as in "Compile sandbox" of the README. Fontconfig complaining
+// environment, as in "Compile sandbox" in docs/self-hosting.md. Fontconfig complaining
 // about the missing /etc/fonts must not become a reported problem.
 func TestSandboxRealTectonic(t *testing.T) {
 	sandboxOrSkip(t)

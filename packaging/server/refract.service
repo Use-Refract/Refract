@@ -1,5 +1,5 @@
 # systemd unit for Refract without Docker, as a team server (REFRACT_PROFILE=team:
-# sign-in and the compile sandbox). See "Run it without Docker" in the README
+# sign-in and the compile sandbox). See "Run it without Docker" in docs/self-hosting.md
 # for the steps before starting it:
 #   - the user:       useradd --system --home-dir /var/lib/refract --shell /usr/sbin/nologin refract
 #   - the binary:     refract on the PATH (the .deb installs /usr/bin/refract), with tectonic, synctex, git and rg

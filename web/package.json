@@ -7,7 +7,7 @@
     "build": "tsc --noEmit && vite build",
     "fmt": "oxfmt .",
     "fmt:check": "oxfmt --check .",
-    "lint": "oxlint src e2e"
+    "lint": "oxlint src e2e screenshots"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

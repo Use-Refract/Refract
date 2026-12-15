@@ -7,7 +7,7 @@
 # rm -rf <folder>/bundle <folder>/cache. It refuses to run if either exists.
 #
 # Usage: prepare-bundle.sh <folder>     (needs curl or wget, tar and tectonic on the PATH)
-# In the Docker image it is refract-prepare-bundle: see "Run it for a team" in the README.
+# In the Docker image it is refract-prepare-bundle: see "Run it for a team" in docs/self-hosting.md.
 #   <folder>/bundle   REFRACT_TECTONIC_BUNDLE=<folder>/bundle  (about 2.9 GB)
 #   <folder>/cache    TECTONIC_CACHE_DIR=<folder>/cache        (the format file, 24 MB)
 #

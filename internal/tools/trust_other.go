@@ -3,7 +3,7 @@
 package tools
 
 // unsafe is always "" here: on Windows the bundled folder is the executable's
-// own folder and Refract relies on that folder's permissions (see the README).
+// own folder and Refract relies on that folder's permissions (see docs/configuration.md, "Where Refract finds its tools").
 func unsafe(string) string { return "" }
 
 func gitTreeUnsafe(string) string { return "" }

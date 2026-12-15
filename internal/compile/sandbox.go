@@ -18,7 +18,7 @@ import (
 // Sandbox runs Tectonic inside bubblewrap (Linux): no network, a read-only
 // view of the system, the TeX bundle and the one project being built, and
 // nothing else of the host (not the database, other projects, or this
-// process's environment). See "Compile sandbox" in the README.
+// process's environment). See "Compile sandbox" in docs/self-hosting.md.
 type Sandbox struct {
 	Bwrap   string // "bwrap" if empty
 	Prlimit string // "prlimit" if empty
@@ -45,7 +45,7 @@ const (
 	defaultAddress   = 1 << 30
 )
 
-const sandboxHelp = "see \"Compile sandbox\" in the README"
+const sandboxHelp = "see \"Compile sandbox\" in docs/self-hosting.md"
 
 type sandboxJob struct {
 	Tectonic  string // the executable, as the server finds it
