@@ -15,8 +15,22 @@ import (
 	"sync"
 )
 
+// The types of the files the app is made of are fixed here: on Windows Go
+// reads them from the registry, which may say application/javascript, or even
+// text/plain, which browsers refuse to run as a module script.
 func init() {
-	mime.AddExtensionType(".webmanifest", "application/manifest+json")
+	for ext, ctype := range map[string]string{
+		".js":          "text/javascript; charset=utf-8",
+		".mjs":         "text/javascript; charset=utf-8",
+		".css":         "text/css; charset=utf-8",
+		".html":        "text/html; charset=utf-8",
+		".svg":         "image/svg+xml",
+		".json":        "application/json",
+		".map":         "application/json",
+		".webmanifest": "application/manifest+json",
+	} {
+		mime.AddExtensionType(ext, ctype)
+	}
 }
 
 //go:embed all:dist

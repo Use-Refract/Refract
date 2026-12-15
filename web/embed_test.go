@@ -128,3 +128,15 @@ func TestHandlerFallsBackToIndex(t *testing.T) {
 		}
 	}
 }
+
+// The same types on every system, compressed or not: on Windows the registry
+// would otherwise decide them.
+func TestHandlerSendsTheSameTypesEverywhere(t *testing.T) {
+	h := handler(testFS(), &sync.Map{})
+	for _, remote := range []string{here, elsewhere} {
+		w := get(h, "GET", "/assets/app.js", remote, map[string]string{"Accept-Encoding": "gzip"})
+		if got := w.Header().Get("Content-Type"); got != "text/javascript; charset=utf-8" {
+			t.Errorf("from %s: Content-Type = %q, want text/javascript; charset=utf-8", remote, got)
+		}
+	}
+}
