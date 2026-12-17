@@ -224,9 +224,8 @@ func (s *Service) EditFiles(ctx context.Context, id string, fn func(root *os.Roo
 		return err
 	}
 	defer root.Close()
-	unlock := lockRepo(id)
+	defer lockRepo(id)() // deferred: a panic in fn must not leave the project locked
 	changed, err := fn(root)
-	unlock()
 	if err != nil || !changed {
 		return err
 	}

@@ -163,6 +163,25 @@ func TestEditFilesHoldsTheLock(t *testing.T) {
 	}
 }
 
+// A panic in fn releases the lock: the server recovers from a handler's panic
+// and keeps running, and the project's next save must not wait forever.
+func TestEditFilesUnlocksWhenFnPanics(t *testing.T) {
+	s, id := newProject(t)
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Error("fn's panic did not reach the caller")
+			}
+		}()
+		s.EditFiles(ownerCtx, id, func(*os.Root) (bool, error) { panic("boom") })
+	}()
+	m, _ := repoLocks.Load(id)
+	if !m.(*sync.Mutex).TryLock() {
+		t.Fatal("the project is still locked after fn panicked")
+	}
+	m.(*sync.Mutex).Unlock()
+}
+
 func TestEditFilesWithoutAChangeOrProject(t *testing.T) {
 	s, id := newProject(t)
 	p0, _ := s.Get(ownerCtx, id)
