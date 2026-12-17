@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"unsafe"
 )
 
 // Symbols is what the editor completes from: every \label, every BibTeX entry
@@ -77,10 +78,11 @@ func ScanSymbols(fsys fs.FS) Symbols {
 // others are read and hashed, which is quick, and not parsed again.
 var scans = &scanCache{budget: 32 << 20}
 
-// scanCache is bounded by the size of the files it has parsed (the names cut
-// from a file keep its text in memory); the oldest go first.
+// scanCache is bounded by what it keeps in memory: the text of the files it
+// has parsed (the names cut from a file keep it there) and the lists parsed
+// from them; the oldest go first.
 type scanCache struct {
-	budget int // bytes of file content, plus scanOverhead for each file
+	budget int // bytes: the sum of the files' scanned.size
 
 	mu    sync.Mutex
 	used  int
@@ -93,15 +95,28 @@ type scanKey struct {
 	bib bool // parsed as a bibliography, not as LaTeX
 }
 
-// scanOverhead is what a file costs the cache besides its text, so that many
-// versions of a small file can't grow it without bound either.
+// scanOverhead is what a file costs the cache besides its text and its lists,
+// so that many versions of a small file can't grow it without bound either.
 const scanOverhead = 256
 
 // scanned is one file's part of Symbols. Its slices are shared: read only.
 type scanned struct {
 	labels    []string
 	citations []BibEntry
-	size      int
+	size      int // bytes it keeps in memory: see measure
+}
+
+// measure sets size for a file of n bytes. The lists count by their capacity,
+// which is what stays allocated: a bibliography of short entries takes several
+// times its text in BibEntry values alone. Labels and keys point into the
+// text; a title, an author and a year are counted as copies.
+func (f *scanned) measure(n int) {
+	f.size = n + scanOverhead +
+		cap(f.labels)*int(unsafe.Sizeof("")) +
+		cap(f.citations)*int(unsafe.Sizeof(BibEntry{}))
+	for _, e := range f.citations {
+		f.size += len(e.Title) + len(e.Author) + len(e.Year)
+	}
 }
 
 func (c *scanCache) scan(content []byte, bib bool) scanned {
@@ -112,12 +127,12 @@ func (c *scanCache) scan(content []byte, bib bool) scanned {
 	if ok {
 		return found
 	}
-	found = scanned{size: len(content) + scanOverhead}
 	if bib {
 		found.citations = BibEntries(string(content))
 	} else {
 		found.labels = texLabels(string(content))
 	}
+	found.measure(len(content))
 	if found.size > c.budget/4 {
 		return found // a few of these would be the whole cache
 	}

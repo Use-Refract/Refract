@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"unsafe"
 )
 
 func TestTexLabels(t *testing.T) {
@@ -131,7 +132,7 @@ func TestScanCacheKeepsKindsApart(t *testing.T) {
 }
 
 func TestScanCacheStaysWithinItsBudget(t *testing.T) {
-	const each = len(`\label{l00}`) + scanOverhead
+	const each = len(`\label{l00}`) + scanOverhead + int(unsafe.Sizeof("")) // the text and its one label
 	c := &scanCache{budget: 7*each + each/2}
 	for i := range 50 {
 		c.scan(fmt.Appendf(nil, `\label{l%02d}`, i), false)
@@ -143,5 +144,29 @@ func TestScanCacheStaysWithinItsBudget(t *testing.T) {
 	before := len(c.items)
 	if got := c.scan([]byte(`\label{big}`+strings.Repeat(" ", c.budget/4)), false); !slices.Equal(got.labels, []string{"big"}) || len(c.items) != before {
 		t.Errorf("large file: %+v, %d items (was %d)", got, len(c.items), before)
+	}
+}
+
+// What is parsed from a file counts too: a bibliography of short entries takes
+// several times its text in memory.
+func TestScanCacheCountsWhatItParsed(t *testing.T) {
+	const entries = 1000
+	bib := []byte(strings.Repeat("@a{k,}\n", entries))
+	c := &scanCache{budget: 1 << 20}
+	got := c.scan(bib, true)
+	if len(got.citations) != entries {
+		t.Fatalf("%d citations, want %d", len(got.citations), entries)
+	}
+	if min := len(bib) + entries*int(unsafe.Sizeof(BibEntry{})); got.size < min || c.used != got.size {
+		t.Errorf("size %d, cache used %d; want at least %d (the text and its entries)", got.size, c.used, min)
+	}
+	titled := c.scan([]byte("@a{k, title = {Literate Programming}, author = {Knuth}, year = 1984}"), true)
+	if plain := c.scan([]byte("@a{k, note = {Literate Programming}, annote = {Knuth}, month = 1984}"), true); titled.size <= plain.size {
+		t.Errorf("an entry with a title, author and year counts %d bytes, one without %d", titled.size, plain.size)
+	}
+	// Small as text, too large for the cache with its entries.
+	c = &scanCache{budget: 16 * len(bib)}
+	if got := c.scan(bib, true); len(got.citations) != entries || len(c.items) != 0 || c.used != 0 {
+		t.Errorf("%d citations, %d items kept using %d bytes; want it parsed and not kept", len(got.citations), len(c.items), c.used)
 	}
 }
