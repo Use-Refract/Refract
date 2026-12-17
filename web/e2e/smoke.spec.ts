@@ -215,6 +215,41 @@ test('click a section in the outline moves the cursor', async ({ page, request }
   )
 })
 
+// A saved edit rebuilds the outline and renumbers its headings: the current one still follows the cursor.
+test('the outline follows the cursor after a new section is saved', async ({ page, request }) => {
+  const project = await (await request.post('/api/projects', { headers: api, data: { name: 'Sections' } })).json()
+  const source =
+    '\\documentclass{article}\n\\begin{document}\n\\section{First}\nOne.\nTwo.\n\\section{Last}\nEnd.\n\\end{document}\n'
+  expect(
+    (await request.put(`/api/projects/${project.id}/file?path=main.tex`, { headers: api, data: source })).ok(),
+  ).toBeTruthy()
+  expect(
+    (await request.patch(`/api/projects/${project.id}`, { headers: api, data: { main_file: 'main.tex' } })).ok(),
+  ).toBeTruthy()
+
+  await page.goto(`/p/${project.id}`)
+  const outline = page.getByRole('navigation', { name: 'Outline' })
+  const first = outline.getByRole('button', { name: 'First', exact: true })
+  await first.click()
+  await expect(page.locator('.cm-activeLine')).toHaveText('\\section{First}')
+  await expect(first).toHaveAttribute('aria-current', 'true')
+
+  // A new section inside First: once saved, the cursor is in it.
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('End')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('\\section{Second}')
+  await expect(page.locator('.cm-activeLine')).toHaveText('\\section{Second}')
+  const second = outline.getByRole('button', { name: 'Second', exact: true })
+  await expect(second).toHaveAttribute('aria-current', 'true')
+
+  // Back into First, which kept its place in the outline.
+  await page.locator('.cm-line', { hasText: 'One.' }).click()
+  await expect(page.locator('.cm-activeLine')).toHaveText('One.')
+  await expect(first).toHaveAttribute('aria-current', 'true')
+  await expect(second).toHaveAttribute('aria-current', 'false')
+})
+
 // A project that goes to the trash while open: the workspace locks, keeps what was typed, and saves it on restore.
 test('a trashed project locks the workspace, and restoring saves the pending edits', async ({ page, request }) => {
   const project = await (await request.post('/api/projects', { headers: api, data: { name: 'Trashed' } })).json()

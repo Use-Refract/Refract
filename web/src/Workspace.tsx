@@ -379,6 +379,10 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
     sidebar.current?.expand()
   }, [sidebar, projectSearchSet])
   activeRef.current = active
+  // A rebuilt outline numbers its headings anew, and the render that shows it reads the cursor's
+  // heading from the line: the state has to follow, or a move back into the heading it still
+  // names would change nothing and leave the outline on the wrong one.
+  useEffect(() => onCursor(cursorLine.current), [outline, active, onCursor])
   const showSearchRef = useRef(showSearch)
   showSearchRef.current = showSearch
 
