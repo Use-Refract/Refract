@@ -212,6 +212,26 @@ func (s *Service) WriteFileIf(ctx context.Context, id, p string, r io.Reader, co
 	return `"` + hex.EncodeToString(h.Sum(nil)) + `"`, s.touch(ctx, id)
 }
 
+// EditFiles runs fn on a project's files under the project's lock, the one
+// every write of the file API, a restore, a pull and a checkpoint take: what
+// fn reads can't change before it writes, a save can't land in between and
+// be overwritten, and no commit sees a file half written. When fn reports a
+// change, the project counts as updated. fn must stay inside root and must
+// not call the service's other methods that take the lock.
+func (s *Service) EditFiles(ctx context.Context, id string, fn func(root *os.Root) (changed bool, err error)) error {
+	root, err := s.root(ctx, id)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	defer lockRepo(id)() // deferred: a panic in fn must not leave the project locked
+	changed, err := fn(root)
+	if err != nil || !changed {
+		return err
+	}
+	return s.touch(ctx, id)
+}
+
 // Mkdir creates a folder (and parents).
 func (s *Service) Mkdir(ctx context.Context, id, p string) error {
 	p, err := checkPath(p)
