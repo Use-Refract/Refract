@@ -49,10 +49,20 @@ function balanced(source: string, open: number): number {
   return -1
 }
 
-function lineAt(source: string, offset: number): number {
-  let n = 1
-  for (let i = source.indexOf('\n'); i >= 0 && i < offset; i = source.indexOf('\n', i + 1)) n++
-  return n
+// The 1-based line of each offset it is asked for. Asked in ascending order, as the items of a
+// file come, it counts on from the last one instead of from the top of the file every time.
+function lineCounter(source: string): (offset: number) => number {
+  let line = 1
+  let counted = 0 // line breaks before this offset are in line
+  return (offset) => {
+    if (offset < counted) {
+      line = 1
+      counted = 0
+    }
+    for (let i = source.indexOf('\n', counted); i >= 0 && i < offset; i = source.indexOf('\n', i + 1)) line++
+    counted = offset
+    return line
+  }
 }
 
 // Headings and includes of one file, in source order. Comments, verbatim and
@@ -81,9 +91,10 @@ function scan(source: string): { items: Item[]; end: number } {
 }
 
 export function headingsIn(source: string, path: string): Heading[] {
+  const lineAt = lineCounter(source)
   return scan(source)
     .items.filter((i) => i.heading)
-    .map((i) => ({ ...i.heading!, path, line: lineAt(source, i.at) }))
+    .map((i) => ({ ...i.heading!, path, line: lineAt(i.at) }))
 }
 
 /**
@@ -145,9 +156,10 @@ export async function buildOutline(
     }
     const marks: Mark[] = [{ line: 1, index: out.headings.length - 1 }]
     out.marks[path] = marks
+    const lineAt = lineCounter(source)
     for (const item of scanned.items) {
       countUntil(item.at)
-      const line = lineAt(source, item.at)
+      const line = lineAt(item.at)
       if (item.heading) {
         while (parents.length && out.headings[parents[parents.length - 1]].level >= item.heading.level) parents.pop()
         out.headings.push({ ...item.heading, path, line })

@@ -27,6 +27,9 @@ Notable changes to Refract. The format follows [Keep a Changelog](https://keepac
 
 ### Changed
 
+- Typing in large documents is faster. On a 300 KB file next to its 120-page PDF, main-thread script time per keystroke went from about 18 ms to 6 ms when typing quickly: the workspace no longer re-renders the PDF pages on every key, the sticky headers read the document about five times faster and wait for typing to pause, and word limits store the file's text only when a limit on a selected fragment needs it. The PDF viewer reads page sizes in one batch after a compile, and finished assistant messages are not re-parsed while a reply streams.
+- The server sends the web app's scripts and styles gzipped to browsers that reach it over a network or through a reverse proxy, cutting a first visit from about 3.3 MB to 1.1 MB. Requests from the same computer (`refract local`, the desktop app) get the files as before.
+- After a save, the server re-reads labels and bibliography entries only from files whose content changed, so completion refreshes quickly in large projects.
 - Built with Go 1.27.5, which fixes vulnerabilities in Go's `net/http`, its HTTP/2 support and `encoding/json` (GO-2026-7038, GO-2026-7049, GO-2026-7051, GO-2026-7052).
 - With `REFRACT_AUTH=cloudflare`, Refract warns at startup if the compile queue wait is unlimited or the wait and compile timeout together exceed 95 seconds. The warning suggests settings that fit within the threshold.
 - Refract moved to the [Use-Refract](https://github.com/Use-Refract) organization: the repository is `Use-Refract/Refract`, and the Docker image is published as `ghcr.io/use-refract/refract` (images up to v0.2.0 stay at `ghcr.io/ponytojas/refract`). The macOS app looks for updates in the new repository; old links redirect. The Homebrew tap moved too: `brew install use-refract/tap/refract` (taps added as `ponytojas/tap` keep updating through GitHub's redirect).

@@ -201,9 +201,12 @@ export function moveLimits(project: string, from: string, to: string) {
     /* storage unavailable */
   }
 }
-export function saveLimits(project: string, path: string, source: string, limits: Limits) {
+// The editor calls this on every keystroke. Only a fragment's offsets are tied to the exact text
+// (loadLimits drops them when it changed elsewhere), so without one the text is neither built nor stored.
+export function saveLimits(project: string, path: string, source: { toString(): string }, limits: Limits) {
   try {
-    localStorage.setItem(key(project, path), JSON.stringify({ source, ...limits }))
+    const data = limits.ranges.some((r) => !r.section) ? { source: source.toString(), ...limits } : limits
+    localStorage.setItem(key(project, path), JSON.stringify(data))
   } catch {
     /* storage unavailable */
   }

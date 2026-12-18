@@ -230,8 +230,17 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
   const [sideTab, setSideTab] = useState<'files' | 'chats' | 'search'>('files')
   const [searchUsed, setSearchUsed] = useState(false) // the project's text is loaded once the panel was opened
   const [searchFocus, setSearchFocus] = useState(0)
-  const [cursorLine, setCursorLine] = useState(1)
   const [outline, setOutline] = useState<OutlineData>(emptyOutline)
+  // The cursor's line stays out of the state: moving it renders the workspace only when it enters another heading.
+  const cursorLine = useRef(1)
+  const outlineRef = useRef(outline)
+  outlineRef.current = outline
+  const [, setCursorHeading] = useState(-1)
+  const onCursor = useCallback((line: number) => {
+    cursorLine.current = line
+    const path = activeRef.current
+    setCursorHeading(path ? currentHeading(outlineRef.current, path, line) : -1)
+  }, [])
   // Files the outline read from the server (not open in the editor): updated on
   // save, cleared when the file list changes.
   const outlineCache = useRef<OutlineCache | null>(null)
@@ -314,7 +323,8 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
         return saved
       },
       {
-        onStatus: (p, s) => setStatuses((prev) => ({ ...prev, [p]: s })),
+        // Every keystroke reports 'dirty' again: only a change renders the workspace.
+        onStatus: (p, s) => setStatuses((prev) => (prev[p] === s ? prev : { ...prev, [p]: s })),
       },
     )
   }
@@ -369,6 +379,10 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
     sidebar.current?.expand()
   }, [sidebar, projectSearchSet])
   activeRef.current = active
+  // A rebuilt outline numbers its headings anew, and the render that shows it reads the cursor's
+  // heading from the line: the state has to follow, or a move back into the heading it still
+  // names would change nothing and leave the outline on the wrong one.
+  useEffect(() => onCursor(cursorLine.current), [outline, active, onCursor])
   const showSearchRef = useRef(showSearch)
   showSearchRef.current = showSearch
 
@@ -1451,7 +1465,15 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
 
   return (
     <div className="flex h-full flex-col p-2">
-      {gone && <GoneBanner gone={gone} unsaved={unsaved} restoring={restoring} onRestore={restoreProject} />}
+      {gone && (
+        <GoneBanner
+          gone={gone}
+          unsaved={unsaved}
+          draft={(p) => autosave.draft(p)}
+          restoring={restoring}
+          onRestore={restoreProject}
+        />
+      )}
       <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
         <ResizablePanel
           id="sidebar"
@@ -1694,7 +1716,7 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
                     {outlineOpen && (
                       <Outline
                         outline={outline}
-                        current={active ? currentHeading(outline, active, cursorLine) : -1}
+                        current={active ? currentHeading(outline, active, cursorLine.current) : -1}
                         mainFile={project?.main_file}
                         onJump={jumpTo}
                         countEnabled={countEnabled}
@@ -1887,7 +1909,7 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
                   onCompile={compile}
                   onSync={syncToPDF}
                   onSelect={setSelLines}
-                  onCursor={setCursorLine}
+                  onCursor={onCursor}
                   insert={insert}
                   onInserted={() => setInsert(undefined)}
                   onCite={locked ? undefined : (target, suggest) => setCiting({ target, suggest })}
@@ -2173,11 +2195,13 @@ function BinaryView({ file, path }: { file: Extract<OpenedFile, { text: false }>
 function GoneBanner({
   gone,
   unsaved,
+  draft,
   restoring,
   onRestore,
 }: {
   gone: Gone
   unsaved: [path: string, content: string][]
+  draft: (path: string) => string | undefined // the text as it is now: typing doesn't render the workspace
   restoring: boolean
   onRestore: () => void
 }) {
@@ -2214,7 +2238,7 @@ function GoneBanner({
         </Button>
       ) : (
         unsaved.map(([path, content]) => (
-          <Button key={path} size="sm" variant="secondary" onClick={() => copy(path, content)}>
+          <Button key={path} size="sm" variant="secondary" onClick={() => copy(path, draft(path) ?? content)}>
             <Copy /> {t('Copy {path}', { path })}
           </Button>
         ))
