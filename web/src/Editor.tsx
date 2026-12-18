@@ -259,7 +259,7 @@ export default function Editor({
       // Keep the map live, so tab switches and renames always see the latest state.
       if (states.has(current.current)) states.set(current.current, u.state)
       if (u.docChanged || u.startState.field(wordLimits) !== u.state.field(wordLimits)) {
-        saveLimits(projectId, current.current, u.state.doc.toString(), u.state.field(wordLimits))
+        saveLimits(projectId, current.current, u.state.doc, u.state.field(wordLimits))
         bump()
       }
       if (u.docChanged) cb.current.onChange(current.current, u.state.doc.toString())

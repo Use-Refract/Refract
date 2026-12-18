@@ -342,7 +342,9 @@ export function selectedWords(words: Word[], from: number, to: number) {
 
 // Mask literal examples and definitions without moving any source positions.
 function sectionSource(source: string, keepLiteralBoundaries = false): string {
-  const chars = source.split('')
+  // The ranges to blank, as from, to pairs. They are collected and applied in one pass at the
+  // end: the editor's sticky headers and the outline call this on whole files.
+  const masked: number[] = []
   const tokens = /%[^\n]*|\\(?:[a-zA-Z@]+\*?|[^])/g
   for (let m; (m = tokens.exec(source));) {
     let end = tokens.lastIndex
@@ -353,7 +355,7 @@ function sectionSource(source: string, keepLiteralBoundaries = false): string {
       const close = `\\end{${env[1]}}`
       const at = source.indexOf(close, end + env[0].length)
       if (keepLiteralBoundaries && env[1] !== 'comment') {
-        chars.fill(' ', end + env[0].length, at < 0 ? source.length : at)
+        masked.push(end + env[0].length, at < 0 ? source.length : at)
         tokens.lastIndex = at < 0 ? source.length : at + close.length
         continue
       }
@@ -369,9 +371,32 @@ function sectionSource(source: string, keepLiteralBoundaries = false): string {
       if (definition === undefined) continue
       end = definition
     }
-    chars.fill(' ', m.index, end)
+    masked.push(m.index, end)
     tokens.lastIndex = end
   }
+  return blank(source, masked)
+}
+
+// source with every from, to pair of ranges replaced by spaces, as many as it had characters.
+function blank(source: string, ranges: number[]): string {
+  let out = ''
+  let done = 0 // source up to here is in out
+  let ordered = true
+  for (let i = 0; i < ranges.length; i += 2) {
+    const from = ranges[i]
+    const to = Math.min(ranges[i + 1], source.length)
+    if (to <= from) continue
+    if (from < done) {
+      ordered = false
+      break
+    }
+    out += source.slice(done, from) + ' '.repeat(to - from)
+    done = to
+  }
+  if (ordered) return out + source.slice(done)
+  // Ranges that go back over text already copied: never seen, but then position by position.
+  const chars = source.split('')
+  for (let i = 0; i < ranges.length; i += 2) chars.fill(' ', ranges[i], ranges[i + 1])
   return chars.join('')
 }
 

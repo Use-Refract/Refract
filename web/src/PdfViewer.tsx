@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
   Check,
@@ -152,11 +152,12 @@ export default function PdfViewer({
       const data = new Uint8Array(await res.arrayBuffer())
       const loading = pdfjs.getDocument({ data })
       const loaded = await loading.promise
-      const next: Size[] = []
-      for (let i = 1; i <= loaded.numPages; i++) {
-        const vp = (await loaded.getPage(i)).getViewport({ scale: 1 })
-        next.push({ w: vp.width, h: vp.height })
-      }
+      // Asked for together: one at a time, every page waits for a round trip to the worker.
+      const pages = await Promise.all(Array.from({ length: loaded.numPages }, (_, i) => loaded.getPage(i + 1)))
+      const next: Size[] = pages.map((page) => {
+        const vp = page.getViewport({ scale: 1 })
+        return { w: vp.width, h: vp.height }
+      })
       if (cancelled) return loading.destroy()
       const el = scroller.current
       if (el) keep.current = { top: el.scrollTop, left: el.scrollLeft }
@@ -267,6 +268,14 @@ export default function PdfViewer({
       highlight: { page: citation.page, x: citation.left, y: citation.top, w: citation.width, h: citation.height, n },
     })
   }
+
+  // The pages are memoized, and these are new functions on every render: each page gets one
+  // that stays the same and calls the latest.
+  const latest = useRef({ onInverse, followLink, returnToCitation })
+  latest.current = { onInverse, followLink, returnToCitation }
+  const pageInverse = useCallback<Props['onInverse']>((page, x, y) => latest.current.onInverse(page, x, y), [])
+  const pageLink = useCallback((destination: PdfDestination) => void latest.current.followLink(destination), [])
+  const pageCitation = useCallback((citation: PdfCitation) => latest.current.returnToCitation(citation), [])
 
   const downloadPdf = () =>
     download(`/api/projects/${projectId}/pdf`, 'document.pdf').catch((err) => toast.error(errorText(err)))
@@ -386,13 +395,13 @@ export default function PdfViewer({
                         ? highlight
                         : undefined
                   }
-                  onInverse={onInverse}
+                  onInverse={pageInverse}
                   matches={search.byPage.get(i + 1) ?? emptyPdfMatches}
                   activeMatch={search.active}
                   scrollRequest={search.scrollRequest?.match.page === i + 1 ? search.scrollRequest : undefined}
-                  onLink={followLink}
+                  onLink={pageLink}
                   backlinks={citationLinks.get(i + 1)}
-                  onCitation={returnToCitation}
+                  onCitation={pageCitation}
                 />
               ))}
           </div>
@@ -456,7 +465,9 @@ export default function PdfViewer({
   )
 }
 
-function Page({
+// Memoized: the viewer renders on every scroll past a page, search step and render of the
+// workspace, and a long document has hundreds of pages, each with its links.
+const Page = memo(function Page({
   doc,
   n,
   size,
@@ -753,4 +764,4 @@ function Page({
       )}
     </div>
   )
-}
+})

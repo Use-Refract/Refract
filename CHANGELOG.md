@@ -27,7 +27,11 @@ Notable changes to Refract. The format follows [Keep a Changelog](https://keepac
 
 ### Changed
 
+
 - The README is now a short introduction for people new to Refract or LaTeX, with step-by-step installation for macOS, Windows, Linux and Docker and new screenshots. The full documentation moved to `docs/`: installation, a user guide, AI models, self-hosting (with a Docker Compose and Caddy example), configuration, security, troubleshooting, development and embedding. `make screenshots` regenerates the README's screenshots.
+- Typing in large documents is faster. On a 300 KB file next to its 120-page PDF, main-thread script time per keystroke went from about 18 ms to 6 ms when typing quickly: the workspace no longer re-renders the PDF pages on every key, the sticky headers read the document about five times faster and wait for typing to pause, and word limits store the file's text only when a limit on a selected fragment needs it. The PDF viewer reads page sizes in one batch after a compile, and finished assistant messages are not re-parsed while a reply streams.
+- The server sends the web app's scripts and styles gzipped to browsers that reach it over a network or through a reverse proxy, cutting a first visit from about 3.3 MB to 1.1 MB. Requests from the same computer (`refract local`, the desktop app) get the files as before.
+- After a save, the server re-reads labels and bibliography entries only from files whose content changed, so completion refreshes quickly in large projects.
 - Built with Go 1.27.5, which fixes vulnerabilities in Go's `net/http`, its HTTP/2 support and `encoding/json` (GO-2026-7038, GO-2026-7049, GO-2026-7051, GO-2026-7052).
 - With `REFRACT_AUTH=cloudflare`, Refract warns at startup if the compile queue wait is unlimited or the wait and compile timeout together exceed 95 seconds. The warning suggests settings that fit within the threshold.
 - Refract moved to the [Use-Refract](https://github.com/Use-Refract) organization: the repository is `Use-Refract/Refract`, and the Docker image is published as `ghcr.io/use-refract/refract` (images up to v0.2.0 stay at `ghcr.io/ponytojas/refract`). The macOS app looks for updates in the new repository; old links redirect. The Homebrew tap moved too: `brew install use-refract/tap/refract` (taps added as `ponytojas/tap` keep updating through GitHub's redirect).
@@ -38,6 +42,8 @@ Notable changes to Refract. The format follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- Adding a citation could, in a rare race, overwrite a save of the same `.bib` file made at that moment. The bibliography is now read and written under the project's lock, like every other write, so the save waits and then reports the file changed instead of being lost; the project also shows as updated.
+- The README's Docker command for trying Refract passed `REFRACT_SECRET_KEY` twice, the second time a fresh random key, so the kept `refract.key` was never used and saved credentials couldn't be read after the container was recreated. It now uses `refract.key` only.
 - On macOS 13 and early macOS 14 (Safari before 17.4), the Mac app showed no PDF: pdf.js now needs `Promise.withResolvers` ("Could not load the PDF: TypeError: undefined is not a function") and `ArrayBuffer.prototype.transferToFixedLength` (without it every page came out blank). Both are polyfilled on the page and in pdf.js's worker.
 - Signing in to ChatGPT when its port is taken could keep showing "waiting" for a moment after the error, because the error was returned before the sign-in's state was recorded.
 - The sidebar tabs (Files, Chats, Search) no longer cut their labels off: when the sidebar is too narrow for every label (as it is by default), the active tab keeps its label and the others show their icon, with their name in the tooltip and for screen readers.

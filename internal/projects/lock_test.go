@@ -2,9 +2,11 @@ package projects
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -114,5 +116,85 @@ func TestTurnWhileCheckpointing(t *testing.T) {
 	close(errs)
 	for err := range errs {
 		t.Error(err)
+	}
+}
+
+// A conditional save that arrives while EditFiles reads and rewrites a file
+// waits for it, and then finds the file changed instead of overwriting it.
+func TestEditFilesHoldsTheLock(t *testing.T) {
+	s, id := newProject(t)
+	before, _, err := s.ReadFile(ownerCtx, id, "main.tex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var before0 time.Time
+	if p, err := s.Get(ownerCtx, id); err == nil {
+		before0 = p.UpdatedAt
+	}
+	time.Sleep(1100 * time.Millisecond) // updated_at counts seconds
+	read := make(chan struct{})
+	saved := make(chan error, 1)
+	err = s.EditFiles(ownerCtx, id, func(root *os.Root) (bool, error) {
+		b, err := root.ReadFile("main.tex")
+		if err != nil {
+			return false, err
+		}
+		go func() {
+			close(read)
+			_, err := s.WriteFileIf(ownerCtx, id, "main.tex", strings.NewReader("the editor's save"), WriteCond{IfMatch: ETag(before)})
+			saved <- err
+		}()
+		<-read
+		time.Sleep(100 * time.Millisecond) // the save is waiting for the lock now
+		return true, root.WriteFile("main.tex", append(b, "% cited\n"...), 0o644)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var changed *ErrFileChanged
+	if err := <-saved; !errors.As(err, &changed) {
+		t.Fatalf("the save during the edit: %v, want ErrFileChanged", err)
+	}
+	if b, _, _ := s.ReadFile(ownerCtx, id, "main.tex"); string(b) != string(before)+"% cited\n" {
+		t.Fatalf("main.tex = %q", b)
+	}
+	if p, err := s.Get(ownerCtx, id); err != nil || !p.UpdatedAt.After(before0) {
+		t.Fatalf("updated_at %v (was %v), %v; want it moved", p.UpdatedAt, before0, err)
+	}
+}
+
+// A panic in fn releases the lock: the server recovers from a handler's panic
+// and keeps running, and the project's next save must not wait forever.
+func TestEditFilesUnlocksWhenFnPanics(t *testing.T) {
+	s, id := newProject(t)
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Error("fn's panic did not reach the caller")
+			}
+		}()
+		s.EditFiles(ownerCtx, id, func(*os.Root) (bool, error) { panic("boom") })
+	}()
+	m, _ := repoLocks.Load(id)
+	if !m.(*sync.Mutex).TryLock() {
+		t.Fatal("the project is still locked after fn panicked")
+	}
+	m.(*sync.Mutex).Unlock()
+}
+
+func TestEditFilesWithoutAChangeOrProject(t *testing.T) {
+	s, id := newProject(t)
+	p0, _ := s.Get(ownerCtx, id)
+	time.Sleep(1100 * time.Millisecond)
+	if err := s.EditFiles(ownerCtx, id, func(*os.Root) (bool, error) { return false, nil }); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := s.Get(ownerCtx, id); !p.UpdatedAt.Equal(p0.UpdatedAt) {
+		t.Errorf("updated_at moved without a change: %v → %v", p0.UpdatedAt, p.UpdatedAt)
+	}
+	called := false
+	err := s.EditFiles(ownerCtx, "nope", func(*os.Root) (bool, error) { called = true; return true, nil })
+	if !errors.Is(err, ErrNotFound) || called {
+		t.Errorf("unknown project: %v, fn called %v", err, called)
 	}
 }

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { memo, type ReactNode } from 'react'
 import { parseMarkdown, type Inline } from '@/lib/markdown'
 
 function inline(nodes: Inline[]): ReactNode[] {
@@ -26,8 +26,9 @@ function inline(nodes: Inline[]): ReactNode[] {
   })
 }
 
-// Renders the assistant's Markdown subset (see lib/markdown.ts).
-export default function Markdown({ text }: { text: string }) {
+// Renders the assistant's Markdown subset (see lib/markdown.ts). Memoized: while a reply
+// streams, the chat renders on every token and only the growing message is parsed again.
+export default memo(function Markdown({ text }: { text: string }) {
   return (
     <div className="space-y-2.5">
       {parseMarkdown(text).map((b, i) => {
@@ -70,4 +71,4 @@ export default function Markdown({ text }: { text: string }) {
       })}
     </div>
   )
-}
+})
