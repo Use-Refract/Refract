@@ -1,4 +1,4 @@
-.PHONY: dev dev-api dev-web build web test login users docker e2e mac mac-release mac-release-check mac-test
+.PHONY: dev dev-api dev-web build web test login users docker e2e screenshots mac mac-release mac-release-check mac-test
 
 # Go API on :8080 + Vite on :5173 (proxies /api). Open http://localhost:5173.
 dev:
@@ -40,6 +40,14 @@ E2E_BROWSERS = $(if $(filter all,$(BROWSER)),chrome webkit,$(BROWSER))
 e2e: build
 	cd web && failed=; for b in $(E2E_BROWSERS); do REFRACT_E2E_BROWSER=$$b npx playwright test --project=$$b || failed="$$failed $$b"; done; \
 	if [ -n "$$failed" ]; then echo "Browser tests failed in:$$failed" >&2; exit 1; fi
+
+# The README screenshots in assets/screenshots/, from the built binary with sign-in and a scripted
+# model (web/playwright.screenshots.config.ts). Needs tectonic, Google Chrome and cwebp.
+screenshots: build
+	cd web && npx playwright test -c playwright.screenshots.config.ts
+	for f in web/test-results/screenshots/*.png; do \
+		cwebp -quiet -q 82 "$$f" -o assets/screenshots/$$(basename "$$f" .png).webp || exit 1; \
+	done
 
 login:
 	go run ./cmd/refract login

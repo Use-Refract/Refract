@@ -2,7 +2,7 @@
 
 Instructions for AI coding agents (Claude Code, Codex, Cursor, Copilot and others) helping someone get Refract running, or start working on its code. The person may be new to the project, to Go, or to LaTeX: explain what you do in plain words and check each step before moving on.
 
-Refract is a self-hosted LaTeX workspace with an AI assistant: a Go server with an embedded React app, Tectonic to compile, SyncTeX for source ↔ PDF positions, git for history, SQLite for data. The [README](README.md) describes features, deployment and configuration in full; this file is the step-by-step path.
+Refract is a self-hosted LaTeX workspace with an AI assistant: a Go server with an embedded React app, Tectonic to compile, SyncTeX for source ↔ PDF positions, git for history, SQLite for data. The [README](README.md) introduces it and [docs/](docs/README.md) describes features, deployment and configuration in full; this file is the step-by-step path.
 
 ## 1. Ask what they want
 
@@ -25,13 +25,13 @@ Also ask which AI they will use with the assistant: a ChatGPT subscription, an A
 
 ### Without Docker
 
-Needs the `refract` program (README, [Install the CLI](README.md#install-the-cli)), [Tectonic](https://tectonic-typesetting.github.io/book/latest/installation/) and git. Check with `refract version`, `tectonic --version` and `git --version`.
+Needs the `refract` program ([docs/install.md](docs/install.md#the-refract-command)), [Tectonic](https://tectonic-typesetting.github.io/book/latest/installation/) and git. Check with `refract version`, `tectonic --version` and `git --version`.
 
 ```sh
 refract local
 ```
 
-It needs no configuration: it creates the data folder and the secret key in the person's user folder (on macOS `~/Library/Application Support/Refract`; the README lists the others), listens only on loopback without sign-in, and opens the browser. It prints the address (`127.0.0.1:8080` by default, or a free port if that one is taken) and the data folder. It makes its own key and runs without sign-in. The team profile requires the server command, `refract` without `local`. Leave it running; <kbd>Ctrl</kbd>+<kbd>C</kbd> stops it. Tell them to keep `secret.key` in that folder: without it, stored credentials can't be read back.
+It needs no configuration: it creates the data folder and the secret key in the person's user folder (on macOS `~/Library/Application Support/Refract`; [docs/install.md](docs/install.md#where-your-data-is-and-how-to-back-it-up) lists the others), listens only on loopback without sign-in, and opens the browser. It prints the address (`127.0.0.1:8080` by default, or a free port if that one is taken) and the data folder. It makes its own key and runs without sign-in. The team profile requires the server command, `refract` without `local`. Leave it running; <kbd>Ctrl</kbd>+<kbd>C</kbd> stops it. Tell them to keep `secret.key` in that folder: without it, stored credentials can't be read back.
 
 Verify: `curl -s http://127.0.0.1:8080/healthz` (with the printed port) prints `ok`. Then tell them to create a project and press ⌘↵ (Ctrl+Enter) to compile.
 
@@ -84,7 +84,7 @@ Verify: `curl -s http://127.0.0.1:8080/healthz` prints `ok`, and <http://localho
 
 Variants:
 
-- `make dev AUTH=password` shows the sign-in page. Create an account with `make users ARGS="add you@example.com"` (it prints the password).
+- `make dev AUTH=builtin` shows the sign-in page. Create an account with `make users ARGS="add you@example.com"` (it prints the password).
 - `make login` signs in to ChatGPT on this computer; the person then uploads the file it writes in **Settings → Assistant**.
 
 ### Before you call a change done
@@ -105,21 +105,21 @@ Use `npx tsc --noEmit`, not `npx tsc -b`: the latter writes `.js` files next to 
 - **Every user-facing string goes through `t()`** (`web/src/lib/i18n.ts`) and needs a Spanish translation in `web/src/locales/es/`. A test fails when one is missing.
 - **Moving between pages goes through `web/src/lib/router.tsx`** (`navigate`, `<Link>`), never `window.location`: it waits for pending saves and animates the change. A page that holds unsaved work registers it with `useBeforeLeave`.
 - **Database changes are new migrations** appended to the list in `internal/store/store.go`. Never edit an existing one: installations have already applied it.
-- **New behaviour gets tests**; changed configuration or commands get a README update.
+- **New behaviour gets tests**; changed configuration or commands get an update to the README or `docs/`.
 - **Commit messages** describe the change in one line, in English.
 - Never commit `data/`, `fixtures/`, `.env` files or keys (they are in `.gitignore`).
 
-The README's [How it's built](README.md#how-its-built) section maps the directories.
+[docs/development.md](docs/development.md#how-its-built) maps the directories.
 
 ## Path C: run it on a server
 
-Follow the README's [Deploy](README.md#deploy) section. Decide these with the person first:
+Follow [docs/self-hosting.md](docs/self-hosting.md). Decide these with the person first:
 
-1. **How people sign in** (`REFRACT_AUTH`): `cloudflare` if the server is behind Cloudflare Access, otherwise `password`, optionally with an OpenID Connect provider (Google, Microsoft Entra, Keycloak…).
-2. **The address and https**: a domain pointing at the server and a reverse proxy with TLS (the README has Caddy and nginx examples; the proxy must send `X-Forwarded-Proto` and must not buffer responses).
+1. **How people sign in** (`REFRACT_AUTH`): `cloudflare` if the server is behind Cloudflare Access, otherwise `builtin`, optionally with an OpenID Connect provider (Google, Microsoft Entra, Keycloak…).
+2. **The address and https**: a domain pointing at the server and a reverse proxy with TLS (docs/self-hosting.md has Docker Compose with Caddy, and nginx examples; the proxy must send `X-Forwarded-Proto` and must not buffer responses).
 3. **Where the secret key lives**: somewhere it survives reinstalls and is backed up with the data volume.
 
-Then start the container from the published image (`ghcr.io/use-refract/refract:0.2`), create the first account (`docker exec refract refract users add <email>`), and verify `https://<domain>/healthz` prints `ok` and the sign-in page loads.
+Then start the container from the published image (`ghcr.io/use-refract/refract:1.0`), create the first account (`docker exec refract refract users add <email>`), and verify `https://<domain>/healthz` prints `ok` and the sign-in page loads.
 
 ## When something goes wrong
 
@@ -127,14 +127,14 @@ Then start the container from the published image (`ghcr.io/use-refract/refract:
 |---|---|
 | `mkdir /data: read-only file system` (or permission denied) | `REFRACT_DATA_DIR` isn't set, so the default `/data` is used outside Docker. Use `make dev`, or set `REFRACT_DATA_DIR=./data`. |
 | `REFRACT_SECRET_KEY must be 32 bytes, base64-encoded` | Generate one with `openssl rand -base64 32`. Commands like `refract users` need the same key as the server. |
-| `REFRACT_AUTH=cloudflare needs REFRACT_CF_TEAM_DOMAIN…` | Refract won't start without a sign-in mode. Set `REFRACT_AUTH` (see the README). |
+| `REFRACT_AUTH=cloudflare needs REFRACT_CF_TEAM_DOMAIN…` | Refract won't start without a sign-in mode. Set `REFRACT_AUTH` (see [docs/self-hosting.md](docs/self-hosting.md#choose-how-people-sign-in)). |
 | `REFRACT_AUTH=none listens on …, which other computers can reach` | Without sign-in, Refract starts only on a loopback address or with allowed hosts named. Set `REFRACT_ADDR=127.0.0.1:8080`, or in Docker (published on `127.0.0.1:` only) add `-e REFRACT_ALLOWED_HOSTS=localhost`. Allowed hosts don't stop other computers from connecting: keep the port on `127.0.0.1`. |
 | The page says `Refract doesn't answer to the host name …` | Add that name to `REFRACT_ALLOWED_HOSTS`, or set `REFRACT_PUBLIC_URL` to the address people open. |
 | The first compile is slow or fails offline | Tectonic downloads packages on first use (internet once per package) unless the TeX seed is in use. `refract local` copies it from `tex-seed/` next to the tools into `<data folder>/tectonic-cache` and logs `TeX seed ready` (or why not: `REFRACT_TEX_SEED=none`, another `REFRACT_TECTONIC_BUNDLE`, `REFRACT_SANDBOX=bwrap`, or a tools folder others can write to). From source (`make dev`) there is no seed: build one with `scripts/build-tex-seed.sh` and point `REFRACT_TEX_SEED` at its `tex-seed/`, or compile once online. The bare server never uses the seed. |
 | Compiling fails with `executable file not found` for `tectonic` | Tectonic isn't installed, or isn't on the server's `PATH`. |
 | Jumping between source and PDF does nothing | `synctex` is missing (see Prerequisites). |
 | A `biblatex` document warns that this installation does not include biber, or its citations stay `undefined` | biber is optional and isn't bundled in a source build. Use `backend=bibtex`, or build one (`scripts/build-biber.sh`) and set `REFRACT_BIBER_BIN` to its `tectonic-biber`. A system `biber` is not used: its version rarely matches biblatex 3.17. |
-| The app says some tools are missing | Refract looks for `tectonic`, `synctex`, `rg` and `git` in `REFRACT_<NAME>_BIN`, then the bundled `../libexec/refract/` folder, then the `PATH` (README, *Where Refract finds its tools*). The startup log shows what it found; install the missing tool or set its variable. |
+| The app says some tools are missing | Refract looks for `tectonic`, `synctex`, `rg` and `git` in `REFRACT_<NAME>_BIN`, then the bundled `../libexec/refract/` folder, then the `PATH` ([docs/configuration.md](docs/configuration.md#where-refract-finds-its-tools)). The startup log shows what it found; install the missing tool or set its variable. |
 | The assistant answers "No AI connected" | Connect ChatGPT or add an API provider in **Settings → Assistant**. |
-| The assistant's answer arrives all at once behind a proxy | The proxy buffers responses: turn buffering off (README, *Behind a reverse proxy*). |
+| The assistant's answer arrives all at once behind a proxy | The proxy buffers responses: turn buffering off ([docs/self-hosting.md](docs/self-hosting.md#behind-a-reverse-proxy)). |
 | macOS refuses to open a downloaded `refract` | It isn't signed: `xattr -d com.apple.quarantine refract`. |

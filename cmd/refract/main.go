@@ -180,7 +180,7 @@ func checkRemovedMode(value string) error {
 	if value == "" {
 		return nil
 	}
-	return errors.New("REFRACT_MODE was removed. Unset it before starting Refract. For a former SaaS deployment, configure REFRACT_PROFILE=team and REFRACT_OUTBOUND=public. See the README section Upgrading from REFRACT_MODE")
+	return errors.New("REFRACT_MODE was removed. Unset it before starting Refract. For a former SaaS deployment, configure REFRACT_PROFILE=team and REFRACT_OUTBOUND=public. See \"Upgrading from 0.2\" in docs/self-hosting.md")
 }
 
 // run serves Refract until ctx ends, then shuts down gracefully.

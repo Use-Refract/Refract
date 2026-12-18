@@ -1,5 +1,5 @@
 // Work that must reach the server before the app quits: saving edits. The
-// desktop app calls window.refractFlush() (see "For packagers" in the README)
+// desktop app calls window.refractFlush() (see docs/embedding.md)
 // before it stops the server, which can't see text still in the editor.
 
 type Flusher = () => Promise<boolean>

@@ -337,7 +337,7 @@ func localDataDir(goos string, getenv func(string) string, home string) (string,
 // has a database means the old key is gone: a new one is made and the log
 // says stored credentials can't be read. The key is never logged, but the log
 // says where it is and names the store account even when it is in the file,
-// so it can be moved between the two (see the README).
+// so it can be moved between the two (see docs/install.md, "Back up the secret key").
 func resolveLocalKey(ks localkey.Store, dataDir string) ([]byte, error) {
 	path := filepath.Join(dataDir, localKeyFile)
 	if _, err := os.Lstat(path); err == nil {
@@ -434,7 +434,7 @@ func lockKeyCreation(dataDir string) (release func(), err error) {
 // (ChatGPT sign-in, API keys, git tokens) can't be read back.
 func warnIfCredentialsLost(dataDir, why string) {
 	if usedBefore(dataDir) {
-		slog.Warn("this data folder was used before: "+why+", so a new key is made and stored ChatGPT sign-ins, API keys and git tokens can't be read; add them again in Settings, or restore the old key (see the README)", "data", dataDir)
+		slog.Warn("this data folder was used before: "+why+", so a new key is made and stored ChatGPT sign-ins, API keys and git tokens can't be read; add them again in Settings, or restore the old key (see \"Back up the secret key\" in docs/install.md)", "data", dataDir)
 	}
 }
 

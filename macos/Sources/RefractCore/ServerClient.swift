@@ -13,5 +13,5 @@ public func fetchMissingTools(url: URL, token: String?) async -> [String] {
     return object["missing_tools"] as? [String] ?? []
 }
 
-/// The cookie that carries the per-launch token (README, "For packagers").
+/// The cookie that carries the per-launch token (docs/embedding.md).
 public let embedCookieName = "refract_embed"

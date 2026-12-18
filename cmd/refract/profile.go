@@ -35,13 +35,13 @@ func applyProfile(p profile, authKind string, cfg *compileConfig, sandboxSet boo
 		return nil
 	}
 	if authKind == "none" {
-		return errors.New("REFRACT_PROFILE=team needs people to sign in: with REFRACT_AUTH=none everyone is the same account. Set REFRACT_AUTH=builtin (or cloudflare), see \"Choose how people sign in\" in the README")
+		return errors.New("REFRACT_PROFILE=team needs people to sign in: with REFRACT_AUTH=none everyone is the same account. Set REFRACT_AUTH=builtin (or cloudflare), see \"Choose how people sign in\" in docs/self-hosting.md")
 	}
 	if !sandboxSet {
 		cfg.sandbox = "bwrap"
 	}
 	if cfg.sandbox != "bwrap" {
-		return errors.New("REFRACT_PROFILE=team needs the compile sandbox: without it a document can read other accounts' projects and the database. Remove REFRACT_SANDBOX=none (the team profile uses bwrap), see \"Run it for a team\" in the README")
+		return errors.New("REFRACT_PROFILE=team needs the compile sandbox: without it a document can read other accounts' projects and the database. Remove REFRACT_SANDBOX=none (the team profile uses bwrap), see \"Run it for a team\" in docs/self-hosting.md")
 	}
 	return nil
 }
@@ -52,5 +52,5 @@ func unisolatedWarning(p profile, authKind, sandbox string) string {
 	if p == profileTeam || authKind == "none" || sandbox == "bwrap" {
 		return ""
 	}
-	return "compiles are not isolated: a document can read other accounts' projects and the database. If the people signing in don't all trust each other, set REFRACT_PROFILE=team (see \"Run it for a team\" in the README)"
+	return "compiles are not isolated: a document can read other accounts' projects and the database. If the people signing in don't all trust each other, set REFRACT_PROFILE=team (see \"Run it for a team\" in docs/self-hosting.md)"
 }

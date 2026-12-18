@@ -388,7 +388,7 @@ data folder or the Keychain item, and its caveat says so.
 
 Server deployments are a distinct path: `server/` (a systemd unit and
 `prepare-bundle.sh` for the compile sandbox) and the Docker image, configured with
-`REFRACT_*` variables as described in "Deploy" in the top-level README. Desktop and CLI
+`REFRACT_*` variables as described in [../docs/self-hosting.md](../docs/self-hosting.md). Desktop and CLI
 packages never include `server/` files or the server's system-wide unit.
 
 ## Release artifacts
