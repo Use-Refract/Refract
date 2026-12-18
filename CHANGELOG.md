@@ -4,6 +4,10 @@ Notable changes to Refract. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-18
+
+The first stable release. Refract is ready for one person moving from Overleaf or Prism: on a server, with `refract local`, or as the signed macOS app, which now updates itself. This release adds project search, spellcheck, safe concurrent saves, account administration and export, an offline first compile and optional biber, and moves the project to the [Use-Refract](https://github.com/Use-Refract) organization.
+
 ### Added
 
 - The project checks flag pdfTeX-only settings such as `\pdfoutput=1`, `\pdfminorversion=7` or `\pdfinclusioncopyfonts=1`, common in Overleaf, arXiv and journal templates (IEEE's among them). Refract compiles with XeLaTeX, where they stop the document before `\documentclass`; the warning says to delete them or wrap them in `\ifdefined … \fi`. Lines already wrapped like that are not flagged.
@@ -24,9 +28,9 @@ Notable changes to Refract. The format follows [Keep a Changelog](https://keepac
 - `window.refractFlush()` in the web app saves pending edits and tells whether everything was saved, for the desktop app to call before it stops the server.
 - The macOS app updates itself with Sparkle 2 (**Refract → Check for Updates…**, automatic checks when the person agrees), from a feed per architecture published with the release and signed with an EdDSA key. Before it relaunches, the server stops the way it does on quit. A failed or interrupted download, or an update that doesn't verify, leaves the running app as it is. `scripts/make-appcast.py` writes the feed from the release's CHANGELOG section.
 - Optional biber 2.17 for documents that load `biblatex` without `backend=bibtex`: Refract looks for a `tectonic-biber` (`REFRACT_BIBER_BIN`, the bundled `biber/` folder, the `PATH`; never a plain `biber`, whose version might not match the TeX bundle) and puts its folder on Tectonic's `PATH` and in the compile sandbox. A missing biber is logged at startup and explained by the document check, not by the missing-tools notice. `scripts/build-biber.sh` builds a relocatable Perl tree with biber for macOS and Linux (Linux in a pinned glibc 2.28 image, with libxml2 and libxslt linked statically), and the macOS and Linux tools archives, the `.deb`, the Linux tarball and the Docker image (built for its Alpine) now carry it under `biber/`, with its licences and the list of the CPAN modules inside. The offline TeX seed covers two `biblatex` documents, so they compile with no network.
+- `refract local` compiles its first PDF offline: the tools ship a TeX seed (the LaTeX files the built-in templates in English and Spanish, a plain article and a common set of packages need), which `refract local` verifies and copies into `tectonic-cache/` in the data folder at startup and again if the cache is emptied. Updates refresh only changed files and never touch projects, the database or the key; the installation can be read-only. `REFRACT_TEX_SEED` chooses another seed or `none`; the seed is skipped when `REFRACT_TECTONIC_BUNDLE` names another bundle or the compile sandbox is on. A document that needs a package that isn't cached says so when offline and keeps your text. Closes #92.
 
 ### Changed
-
 
 - The README is now a short introduction for people new to Refract or LaTeX, with step-by-step installation for macOS, Windows, Linux and Docker and new screenshots. The full documentation moved to `docs/`: installation, a user guide, AI models, self-hosting (with a Docker Compose and Caddy example), configuration, security, troubleshooting, development and embedding. `make screenshots` regenerates the README's screenshots.
 - Typing in large documents is faster. On a 300 KB file next to its 120-page PDF, main-thread script time per keystroke went from about 18 ms to 6 ms when typing quickly: the workspace no longer re-renders the PDF pages on every key, the sticky headers read the document about five times faster and wait for typing to pause, and word limits store the file's text only when a limit on a selected fragment needs it. The PDF viewer reads page sizes in one batch after a compile, and finished assistant messages are not re-parsed while a reply streams.
@@ -39,6 +43,7 @@ Notable changes to Refract. The format follows [Keep a Changelog](https://keepac
 - Sign in with ChatGPT is stricter: the sign-in address no longer carries a token, token responses and refreshed ID tokens are verified (a rotation cut short by a restart or a key-server outage resumes without a new login), the local callback ignores stray or malformed requests, a failed code exchange reuses the issued registration, sign-out retries revocation once, and ChatGPT requests don't follow redirects or retry a usage limit.
 - A failed database upgrade now says that nothing was changed and where the copy from before the upgrade is (`refract.db.pre-upgrade`).
 - `refract local` keeps its secret key in the system credential store (macOS Keychain, Secret Service on Linux, Windows Credential Manager), one item per data folder, and falls back to an owner-only `secret.key` in the data folder when no store can be reached, saying so in the log. An existing `secret.key` is kept. If the key is gone from the store for a data folder that was used before, Refract logs that stored credentials can't be read instead of failing.
+- Upgrading `refract local`: it now compiles with the seed's pinned bundle (TeX Live 2022) in `tectonic-cache/` in the data folder, no longer with Tectonic's default bundle in Tectonic's own cache folder. Packages downloaded before belong to another bundle, so they can't be reused: a document that needs one downloads it again (or says "Needs a download" offline). Tectonic's old cache is left untouched and the log names it; to keep using it, set `TECTONIC_CACHE_DIR` and `REFRACT_TECTONIC_BUNDLE` yourself, or `REFRACT_TEX_SEED=none`.
 
 ### Fixed
 
@@ -51,9 +56,6 @@ Notable changes to Refract. The format follows [Keep a Changelog](https://keepac
 - After a restore with a different `REFRACT_SECRET_KEY`, credentials that can't be read back no longer lock the account out: API providers, ChatGPT, the GitHub account and project remotes show as not connected and can be connected again (Settings explains it for API providers), instead of failing with a server error. The log names each unreadable credential once.
 - A second `refract local` (or `--status`) started while the first one was writing its lock file could report that it "has not recorded an address" instead of waiting for it to finish starting.
 - A compile that produces the PDF despite TeX errors now saves a version in the history too. Documents imported from Prism often keep a recoverable error on every build, and until now their history never grew.
-
-- `refract local` compiles its first PDF offline: the tools ship a TeX seed (the LaTeX files the built-in templates in English and Spanish, a plain article and a common set of packages need), which `refract local` verifies and copies into `tectonic-cache/` in the data folder at startup and again if the cache is emptied. Updates refresh only changed files and never touch projects, the database or the key; the installation can be read-only. `REFRACT_TEX_SEED` chooses another seed or `none`; the seed is skipped when `REFRACT_TECTONIC_BUNDLE` names another bundle or the compile sandbox is on. A document that needs a package that isn't cached says so when offline and keeps your text. Closes #92.
-- Upgrading `refract local`: it now compiles with the seed's pinned bundle (TeX Live 2022) in `tectonic-cache/` in the data folder, no longer with Tectonic's default bundle in Tectonic's own cache folder. Packages downloaded before belong to another bundle, so they can't be reused: a document that needs one downloads it again (or says "Needs a download" offline). Tectonic's old cache is left untouched and the log names it; to keep using it, set `TECTONIC_CACHE_DIR` and `REFRACT_TECTONIC_BUNDLE` yourself, or `REFRACT_TEX_SEED=none`.
 
 ### Removed
 
@@ -190,7 +192,8 @@ The first release: a self-hosted LaTeX workspace with an AI assistant.
 - `refract` binaries for macOS, Linux and Windows (amd64 and arm64).
 - A Docker image for amd64 and arm64 on GitHub Container Registry, with Tectonic and SyncTeX included.
 
-[Unreleased]: https://github.com/Use-Refract/Refract/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Use-Refract/Refract/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/Use-Refract/Refract/compare/v0.2.0...v1.0.0
 [0.2.0]: https://github.com/Use-Refract/Refract/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/Use-Refract/Refract/releases/tag/v0.1.2
 [0.1.1]: https://github.com/Use-Refract/Refract/releases/tag/v0.1.1
