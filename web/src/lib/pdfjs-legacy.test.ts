@@ -34,14 +34,19 @@ function minimalPdf(): Uint8Array {
   return new TextEncoder().encode(pdf)
 }
 
-test('the viewer loads the polyfills, then the legacy build of pdf.js, and its own worker', () => {
-  const source = readFileSync(new URL('../PdfViewer.tsx', import.meta.url), 'utf8')
-  const polyfills = source.indexOf("import '@/lib/pdfjs-polyfills'")
+test('the app loads the polyfills, then the legacy build of pdf.js, and its own worker', () => {
+  const source = readFileSync(new URL('./pdfjs.ts', import.meta.url), 'utf8')
+  const polyfills = source.indexOf("import './pdfjs-polyfills'")
   const legacy = source.indexOf("from 'pdfjs-dist/legacy/build/pdf.mjs'")
   assert.ok(polyfills >= 0 && legacy > polyfills, 'the polyfills are imported before pdf.js')
-  assert.match(source, /from '@\/lib\/pdf\.worker\?worker&url'/)
+  assert.match(source, /from '\.\/pdf\.worker\?worker&url'/)
   assert.doesNotMatch(source, /from 'pdfjs-dist\/build\//)
   assert.doesNotMatch(source, /import \* as pdfjs from 'pdfjs-dist'/)
+  for (const user of ['../PdfViewer.tsx', './thumbnails.ts']) {
+    const text = readFileSync(new URL(user, import.meta.url), 'utf8')
+    assert.match(text, /import \{ pdfjs \} from '(@\/lib|\.)\/pdfjs'/)
+    assert.doesNotMatch(text, /^import (?!type).*pdfjs-dist/m)
+  }
   const worker = readFileSync(new URL('./pdf.worker.ts', import.meta.url), 'utf8')
   const wp = worker.indexOf("import './pdfjs-polyfills'")
   const wl = worker.indexOf("import 'pdfjs-dist/legacy/build/pdf.worker.min.mjs'")

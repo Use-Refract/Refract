@@ -100,6 +100,8 @@ export default {
   'Vertical space that fills the page.': 'Espacio vertical que llena la página.',
 
   // Figures and tables
+  'Inserts a figure: choose one of the images of the project.':
+    'Inserta una figura: elige una de las imágenes del proyecto.',
   'Inserts an image (graphicx).': 'Inserta una imagen (graphicx).',
   'Adds a caption to a figure or table.': 'Añade un pie a una figura o tabla.',
   'Horizontal line in a table.': 'Línea horizontal en una tabla.',

@@ -84,6 +84,7 @@ export const completionHelp: CompletionHelp = {
   '\\vfill': { info: t('Vertical space that fills the page.') },
 
   // Figures and tables
+  '\\image': { info: t('Inserts a figure: choose one of the images of the project.') },
   '\\includegraphics': { detail: options + file, info: t('Inserts an image (graphicx).') },
   '\\caption': { detail: text, info: t('Adds a caption to a figure or table.') },
   '\\hline': { info: t('Horizontal line in a table.') },

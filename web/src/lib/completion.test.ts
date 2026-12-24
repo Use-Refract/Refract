@@ -366,3 +366,41 @@ test('the hint changes with the command, even at the same position', () => {
   }).state
   assert.notEqual(next.facet(showTooltip).find(Boolean), typed.facet(showTooltip).find(Boolean))
 })
+
+test('\\image inserts a whole figure with the cursor in the caption', () => {
+  const figure = (indent: string, path: string, label: string) =>
+    [
+      '\\begin{figure}',
+      '  \\centering',
+      `  \\includegraphics[width=\\linewidth]{${path}}`,
+      '  \\caption{|}',
+      `  \\label{${label}}`,
+      '\\end{figure}',
+    ].join(`\n${indent}`)
+  assert.deepEqual(labels('\\image|'), ['fig/a.png', 'fig/b.PDF'])
+  assert.equal(accept('\\image|', 'fig/a.png'), figure('', 'fig/a.png', 'fig:a'))
+  assert.equal(accept('Text\n  \\imagea.p| end', 'fig/a.png'), `Text\n  ${figure('  ', 'fig/a.png', 'fig:a')} end`)
+  // A label already in the project or in unsaved text gets a number.
+  const taken = { ...env, symbols: { ...env.symbols, labels: ['fig:a'], files: ['fig/a.png'] } }
+  assert.equal(
+    accept('\\label{fig:a-2}\n\\image|', 'fig/a.png', taken),
+    `\\label{fig:a-2}\n${figure('', 'fig/a.png', 'fig:a-3')}`,
+  )
+  const spaced = { ...env, symbols: { ...noSymbols, files: ['my plot.png'] } }
+  assert.equal(accept('\\image|', 'my plot.png', spaced), figure('', 'my plot.png', 'fig:my-plot'))
+})
+
+test('\\image inside a figure adds only the image', () => {
+  const image = '\\includegraphics[width=\\linewidth]{fig/a.png}|'
+  assert.equal(accept('\\begin{figure*}\n\\image|', 'fig/a.png'), `\\begin{figure*}\n${image}`)
+  const closed = '% \\begin{figure}\n\\begin{table}\\end{table}\n'
+  assert.ok(accept(`${closed}\\image|`, 'fig/a.png').includes('\\begin{figure}\n  \\centering'))
+})
+
+test('\\image is offered as a command and stays out of comments and line breaks', () => {
+  assert.ok(labels('\\im|')?.includes('\\image'))
+  assert.equal(opensArgument({ label: '\\image' }), true)
+  assert.equal(complete('% \\image|'), null)
+  assert.equal(complete('\\\\image|'), null)
+  assert.equal(complete('\\image |'), null)
+})
