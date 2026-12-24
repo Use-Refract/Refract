@@ -100,7 +100,18 @@ export default function PdfViewer({
     const p = scroller.current?.querySelector<HTMLElement>(`[data-page="${n}"]`)
     if (p && scroller.current) scroller.current.scrollTop = p.offsetTop - 8
   }, [])
-  const search = usePdfSearch(doc, goTo, () => viewer.current?.focus({ preventScroll: true }))
+  // A search jump has two steps: the page at once, then the match when the page's text is ready.
+  // Someone who scrolled in between is reading something else: the second step is dropped.
+  const searchJump = useRef<number | null>(null)
+  const goToMatchPage = useCallback(
+    (n: number) => {
+      goTo(n)
+      searchJump.current = scroller.current?.scrollTop ?? null
+    },
+    [goTo],
+  )
+  const stillAtMatchPage = useCallback(() => scroller.current?.scrollTop === searchJump.current, [])
+  const search = usePdfSearch(doc, goToMatchPage, () => viewer.current?.focus({ preventScroll: true }))
   const keep = useRef<{ top: number; left: number } | null>(null)
   const zoomAnchor = useRef<number | null>(null) // relative scroll to keep across zoom changes
   const task = useRef<PDFDocumentLoadingTask | null>(null) // owns the shown document
@@ -399,6 +410,7 @@ export default function PdfViewer({
                   matches={search.byPage.get(i + 1) ?? emptyPdfMatches}
                   activeMatch={search.active}
                   scrollRequest={search.scrollRequest?.match.page === i + 1 ? search.scrollRequest : undefined}
+                  canScrollToMatch={stillAtMatchPage}
                   onLink={pageLink}
                   backlinks={citationLinks.get(i + 1)}
                   onCitation={pageCitation}
@@ -477,6 +489,7 @@ const Page = memo(function Page({
   matches,
   activeMatch,
   scrollRequest,
+  canScrollToMatch,
   onLink,
   backlinks,
   onCitation,
@@ -490,6 +503,7 @@ const Page = memo(function Page({
   matches: PdfMatch[]
   activeMatch?: PdfMatch
   scrollRequest?: PdfScrollRequest
+  canScrollToMatch: () => boolean
   onLink: (destination: PdfDestination) => void
   backlinks?: PdfBacklink[]
   onCitation: (citation: PdfCitation) => void
@@ -674,8 +688,8 @@ const Page = memo(function Page({
     const target = hitLayer.current?.querySelector('[data-active="true"]')
     if (!target) return // The requested page's text layer may still be loading.
     lastScrolled.current = scrollRequest.id
-    target.scrollIntoView({ block: 'center', inline: 'nearest' })
-  }, [hits, scrollRequest])
+    if (canScrollToMatch()) target.scrollIntoView({ block: 'center', inline: 'nearest' })
+  }, [hits, scrollRequest, canScrollToMatch])
 
   useEffect(() => {
     if (!highlight) return
