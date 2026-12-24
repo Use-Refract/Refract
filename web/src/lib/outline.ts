@@ -98,6 +98,35 @@ export function headingsIn(source: string, path: string): Heading[] {
 }
 
 /**
+ * What each section of one file covers, as 1-based lines: from its heading to the last line of
+ * text before the next heading of the same or a higher level, or before \end{document}. Blank
+ * lines at the end are left out, and so are headings with nothing under them.
+ */
+export function sectionLines(source: string): { line: number; last: number }[] {
+  const { items, end } = scan(source)
+  const lineAt = lineCounter(source)
+  const headings = items.flatMap((i) => (i.heading ? [{ line: lineAt(i.at), level: i.heading.level }] : []))
+  const lines = source.split('\n')
+  const endLine = end < source.length ? lineAt(end) : lines.length + 1
+  const sections: { line: number; last: number }[] = []
+  const open: { line: number; level: number }[] = []
+  const close = (level: number, next: number) => {
+    while (open.length && open[open.length - 1].level >= level) {
+      const { line } = open.pop()!
+      let last = next - 1
+      while (last > line && !lines[last - 1].trim()) last--
+      if (last > line) sections.push({ line, last })
+    }
+  }
+  for (const h of headings) {
+    close(h.level, h.line)
+    open.push(h)
+  }
+  close(0, endLine)
+  return sections.sort((a, b) => a.line - b.line || b.last - a.last)
+}
+
+/**
  * The project path TeX opens for \input{name}: relative to the main file's
  * folder (the compile directory), with .tex added when there is no extension.
  * null when it leaves the project.
