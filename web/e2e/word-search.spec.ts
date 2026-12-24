@@ -266,3 +266,58 @@ test('word count preferences reuse cached included files', async ({ page, reques
   await expect(outline.getByText('Document: 3 words', { exact: true })).toBeAttached()
   expect(reads).toBe(initialReads)
 })
+
+test('PDF search does not pull back someone who scrolled away while the match was loading', async ({
+  page,
+  request,
+}) => {
+  // Page 2 learns that it is near the view late, as on a slow computer: its matches come after the jump.
+  await page.addInitScript(() => {
+    const Native = window.IntersectionObserver
+    window.IntersectionObserver = class extends Native {
+      constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        super((entries, observer) => {
+          const late = (entries[0].target as HTMLElement).dataset.page === '2'
+          if (!late) return callback(entries, observer)
+          const release = () =>
+            (window as { showPage2?: boolean }).showPage2 ? callback(entries, observer) : setTimeout(release, 50)
+          release()
+        }, options)
+      }
+    }
+  })
+  await project(page, request, {
+    'main.tex': String.raw`\documentclass{article}
+\begin{document}
+Needle first page.
+\newpage
+Needle second page.
+\end{document}`,
+  })
+  await page.getByRole('button', { name: 'Compile', exact: true }).click()
+  const viewer = page.getByRole('region', { name: 'PDF preview', exact: true })
+  const show = viewer.getByRole('button', { name: 'Search PDF', exact: true })
+  await expect(show).toBeEnabled({ timeout: 90_000 })
+  await show.click()
+  const search = viewer.getByRole('search', { name: 'Search PDF', exact: true })
+  const input = search.getByRole('textbox', { name: 'Find in PDF', exact: true })
+  await input.fill('needle')
+  await expect(search.getByRole('status')).toHaveText('1 of 2')
+  await input.press('Enter')
+  await expect(search.getByRole('status')).toHaveText('2 of 2')
+  const scroller = viewer.locator('.overflow-auto')
+  await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+  await scroller.evaluate((el) => {
+    el.scrollTop = 0
+  })
+  await page.evaluate(() => {
+    ;(window as { showPage2?: boolean }).showPage2 = true
+  })
+  await expect(viewer.locator('[data-page="2"] [data-pdf-search-hit][data-active="true"]').first()).toBeAttached()
+  await page.waitForTimeout(300)
+  expect(await scroller.evaluate((el) => el.scrollTop)).toBe(0)
+  // Asking for a match again still goes to it.
+  await input.press('Enter')
+  await input.press('Enter')
+  await expect(viewer.locator('[data-page="2"] [data-pdf-search-hit][data-active="true"]').first()).toBeInViewport()
+})
