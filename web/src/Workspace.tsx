@@ -1885,6 +1885,7 @@ export default function Workspace({ id, status }: { id: string; status: ChatGPTS
                 <Editor
                   floatingChat={floatingChat}
                   symbols={symbols}
+                  files={files}
                   mainFile={project?.main_file}
                   spellLang={spellLang}
                   projectId={id}
