@@ -4,6 +4,10 @@ Notable changes to Refract. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+### Added
+
+- **Fold sections in the editor**, from `\part` to `\paragraph`: click the arrow beside a heading, or use **Fold all sections** and **Unfold all sections** in the command palette. Going to an error, a search result or a place in the PDF opens the section it is in. Folding never changes the file.
+
 ## [1.0.0] - 2026-12-18
 
 The first stable release. Refract is ready for one person moving from Overleaf or Prism: on a server, with `refract local`, or as the signed macOS app, which now updates itself. This release adds project search, spellcheck, safe concurrent saves, account administration and export, an offline first compile and optional biber, and moves the project to the [Use-Refract](https://github.com/Use-Refract) organization.

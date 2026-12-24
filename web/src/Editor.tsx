@@ -1,11 +1,13 @@
 import { type RefObject, useEffect, useReducer, useRef, useState } from 'react'
 import { acceptCompletion, autocompletion } from '@codemirror/autocomplete'
+import { foldAll, unfoldAll } from '@codemirror/language'
 import { basicSetup } from 'codemirror'
 import { Compartment, EditorSelection, EditorState, Prec } from '@codemirror/state'
 import { EditorView, keymap, scrollPastEnd, tooltips } from '@codemirror/view'
 import { latexCompletion, opensArgument, type ProjectSymbols, signatureHint } from '@/lib/completion'
 import { completionHelp } from '@/lib/completion-help'
 import { latex } from '@/lib/editor'
+import { sectionFolding, unfoldOver } from '@/lib/folding'
 import { spellcheck } from '@/lib/spellcheck'
 import { stickyScroll } from '@/lib/sticky-scroll'
 import { getPrefs, usePrefs } from '@/lib/prefs'
@@ -15,6 +17,8 @@ import QuickActions, { actions, type QuickHandle } from './QuickActions'
 import { useCommands } from '@/lib/commands'
 import {
   BookMarked,
+  ChevronsDownUp,
+  ChevronsUpDown,
   ClipboardPaste,
   Copy,
   FileSearch,
@@ -166,6 +170,33 @@ export default function Editor({
     ]
   })
 
+  useCommands(() => {
+    if (!/\.tex$/i.test(current.current)) return []
+    const run = (command: (v: EditorView) => boolean) => () => {
+      if (!view.current) return
+      command(view.current)
+      view.current.focus()
+    }
+    return [
+      {
+        id: 'ed:fold-all',
+        group: 'Actions',
+        label: t('Fold all sections'),
+        icon: ChevronsDownUp,
+        keywords: 'collapse hide headings',
+        run: run(foldAll),
+      },
+      {
+        id: 'ed:unfold-all',
+        group: 'Actions',
+        label: t('Unfold all sections'),
+        icon: ChevronsUpDown,
+        keywords: 'expand show headings',
+        run: run(unfoldAll),
+      },
+    ]
+  })
+
   // The selection as a citation target: the dialog suggests papers and places \cite in it.
   function cite(suggest: boolean) {
     const v = view.current
@@ -199,6 +230,7 @@ export default function Editor({
       return { bottom: Math.max(0, Math.min(overlap, editor.height - view.defaultLineHeight)) }
     }),
     latex,
+    sectionFolding,
     autocompletion({
       override: [
         latexCompletion(
@@ -216,7 +248,16 @@ export default function Editor({
     signatureHint(completionHelp),
     // The panels around the editor clip anything that leaves it, so tooltips place themselves inside.
     tooltips({ tooltipSpace: (v) => v.dom.getBoundingClientRect() }),
-    EditorState.phrases.of({ Completions: t('Completions') }),
+    EditorState.phrases.of({
+      Completions: t('Completions'),
+      'Fold line': t('Fold section'),
+      'Unfold line': t('Unfold section'),
+      'folded code': t('Folded text'),
+      unfold: t('Unfold section'),
+      'Folded lines': t('Folded lines'),
+      'Unfolded lines': t('Unfolded lines'),
+      to: t('to'),
+    }),
     proposalField,
     wordLimits,
     excessWords,
@@ -387,6 +428,7 @@ export default function Editor({
       !pending &&
       proposal.to <= v.state.doc.length &&
       v.state.sliceDoc(proposal.from, proposal.to) === proposal.original
+    if (ok) v.dispatch({ effects: unfoldOver(v.state, proposal.from, proposal.to) })
     if (ok) propose(v, proposal.from, proposal.to, proposal.text)
     v.focus()
     onProposed?.(ok, pending)
