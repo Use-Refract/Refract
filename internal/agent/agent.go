@@ -37,6 +37,7 @@ type Message struct {
 type Input struct {
 	Dir      string // the turn's worktree
 	MainFile string
+	Engine   compile.Engine // the project's, for the compile tool
 	History  []Message
 	Message  string // the user's request, with the open file and selection attached
 }
@@ -73,7 +74,7 @@ Project files:
 func (a *Agent) Run(ctx context.Context, in Input, emit func(Event)) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, a.Timeout)
 	defer cancel()
-	tools := &Tools{Dir: in.Dir, MainFile: in.MainFile, Compiler: a.Compiler, Papers: a.Papers}
+	tools := &Tools{Dir: in.Dir, MainFile: in.MainFile, Engine: in.Engine, Compiler: a.Compiler, Papers: a.Papers}
 	tree, _ := tools.listFiles()
 
 	req := ai.Request{
