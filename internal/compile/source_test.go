@@ -17,7 +17,7 @@ func TestFontSourcePreservesSourcesAndInternalAssets(t *testing.T) {
 	write(t, dir, ".refract/fonts/family/regular.ttf", "prepared font")
 	write(t, dir, ".refract/private.txt", "private state")
 	write(t, dir, ".git/config", "git state")
-	stage, err := fontSource(dir, "nested/main.tex", "\\relax\n\\relax\n")
+	stage, err := stageSource(dir, "nested/main.tex", "\\relax\n\\relax\n", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func TestFontSourceStripsOnlyLeadingBOM(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, ".refract"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	stage, err := fontSource(dir, "main.tex", "\\relax\n")
+	stage, err := stageSource(dir, "main.tex", "\\relax\n", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

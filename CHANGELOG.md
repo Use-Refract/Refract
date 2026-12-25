@@ -4,6 +4,10 @@ Notable changes to Refract. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+### Fixed
+
+- Documents with pdfTeX-only settings (`\pdfoutput=1`, which arXiv recommends, `\pdfminorversion=7`, `\input{glyphtounicode}` and similar) compile. Refract leaves those lines out when it compiles, without changing your files, and the project checks only flag the ones it can't leave out.
+
 ## [1.0.0] - 2026-12-18
 
 The first stable release. Refract is ready for one person moving from Overleaf or Prism: on a server, with `refract local`, or as the signed macOS app, which now updates itself. This release adds project search, spellcheck, safe concurrent saves, account administration and export, an offline first compile and optional biber, and moves the project to the [Use-Refract](https://github.com/Use-Refract) organization.
