@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/ponytojas/Refract/internal/access"
 	"io"
 	"io/fs"
@@ -14,6 +15,8 @@ import (
 	"os"
 	"strings"
 
+	"github.com/ponytojas/Refract/internal/compile"
+	"github.com/ponytojas/Refract/internal/engine"
 	"github.com/ponytojas/Refract/internal/projects"
 	"github.com/ponytojas/Refract/internal/refs"
 )
@@ -21,6 +24,8 @@ import (
 type projectsAPI struct {
 	svc *projects.Service
 	tmp string // where uploads are spooled before unzipping
+	// engines says which LaTeX engines a project can be switched to; nil: none.
+	engines interface{ Has(engine.ID) bool }
 }
 
 func (a *projectsAPI) routes(rt *router) {
@@ -312,14 +317,25 @@ func (a *projectsAPI) importFolder(w http.ResponseWriter, r *http.Request) {
 
 func (a *projectsAPI) update(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Name     *string `json:"name"`
-		MainFile *string `json:"main_file"`
+		Name     *string    `json:"name"`
+		MainFile *string    `json:"main_file"`
+		Engine   *engine.ID `json:"engine"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil {
 		httpError(w, err, http.StatusBadRequest)
 		return
 	}
 	id := r.PathValue("id")
+	if in.Engine != nil { // checked before anything is saved
+		if !engine.Known(*in.Engine) {
+			httpError(w, fmt.Errorf("unknown LaTeX engine %q", *in.Engine), http.StatusBadRequest)
+			return
+		}
+		if a.engines == nil || !a.engines.Has(*in.Engine) {
+			kindError(w, http.StatusConflict, "engine_unavailable", compile.ErrEngineUnavailable)
+			return
+		}
+	}
 	if in.Name != nil {
 		if err := a.svc.Rename(r.Context(), id, *in.Name); err != nil {
 			projectError(w, err)
@@ -328,6 +344,12 @@ func (a *projectsAPI) update(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.MainFile != nil {
 		if err := a.svc.SetMainFile(r.Context(), id, *in.MainFile); err != nil {
+			projectError(w, err)
+			return
+		}
+	}
+	if in.Engine != nil {
+		if err := a.svc.SetEngine(r.Context(), id, *in.Engine); err != nil {
 			projectError(w, err)
 			return
 		}
