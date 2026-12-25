@@ -26,7 +26,7 @@ func newGate() *gate {
 	return &gate{started: make(chan string, 100), release: make(chan struct{}, 100), perUser: map[string]int{}}
 }
 
-func (g *gate) Compile(ctx context.Context, dir, _ string) (*Result, error) {
+func (g *gate) Compile(ctx context.Context, j Job) (*Result, error) {
 	u, _ := auth.UserFrom(ctx)
 	g.mu.Lock()
 	g.running++
@@ -36,7 +36,7 @@ func (g *gate) Compile(ctx context.Context, dir, _ string) (*Result, error) {
 		g.overlaps.Add(1)
 	}
 	g.mu.Unlock()
-	g.started <- dir
+	g.started <- j.Dir
 	<-g.release
 	g.mu.Lock()
 	g.running--
@@ -59,7 +59,7 @@ type outcome struct {
 func start(q *Queue, ctx context.Context, dir string) <-chan outcome {
 	ch := make(chan outcome, 1)
 	go func() {
-		r, err := q.Compile(ctx, dir, "main.tex")
+		r, err := q.Compile(ctx, Job{Dir: dir, MainFile: "main.tex", Engine: EngineTectonic})
 		ch <- outcome{dir, r, err}
 	}()
 	return ch

@@ -21,7 +21,7 @@ import (
 
 type busyCompiler struct{}
 
-func (busyCompiler) Compile(context.Context, string, string) (*compile.Result, error) {
+func (busyCompiler) Compile(context.Context, compile.Job) (*compile.Result, error) {
 	return nil, compile.ErrBusy
 }
 
@@ -60,7 +60,7 @@ func TestCompileBusyIs429(t *testing.T) {
 
 type resultCompiler struct{ res compile.Result }
 
-func (c resultCompiler) Compile(context.Context, string, string) (*compile.Result, error) {
+func (c resultCompiler) Compile(context.Context, compile.Job) (*compile.Result, error) {
 	r := c.res
 	return &r, nil
 }
@@ -282,7 +282,7 @@ func TestCompileActivity(t *testing.T) {
 	}
 	t.Cleanup(func() { db.Close() })
 	svc := &projects.Service{DB: db, Dir: filepath.Join(dir, "projects"), Limits: projects.DefaultLimits}
-	runner := &compile.Runner{Compiler: &compile.Tectonic{Bin: bin, Timeout: time.Minute}}
+	runner := &compile.Runner{Compiler: &compile.Engines{Tectonic: &compile.Tectonic{Bin: bin, Timeout: time.Minute}}}
 	mux := http.NewServeMux()
 	(&compileAPI{svc: svc, runner: runner}).routes(&router{mux: mux, acc: &access.Checker{DB: db}})
 

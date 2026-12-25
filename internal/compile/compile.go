@@ -1,5 +1,5 @@
-// Package compile runs LaTeX builds. Tectonic is the only engine; callers use
-// the Compiler interface so a TeX Live backend could be added later.
+// Package compile runs LaTeX builds. Callers use the Compiler interface: a Job
+// names its engine, and Engines hands it over. Tectonic is the only one for now.
 package compile
 
 import (
@@ -38,9 +38,9 @@ type Result struct {
 	Downloads  Downloads `json:"downloads"`
 }
 
-// Compiler builds mainFile (project-relative) inside projectDir.
+// Compiler runs one compile.
 type Compiler interface {
-	Compile(ctx context.Context, projectDir, mainFile string) (*Result, error)
+	Compile(ctx context.Context, j Job) (*Result, error)
 }
 
 // Tectonic runs the tectonic CLI.
@@ -83,6 +83,7 @@ func biberPath(biber, tree, path string) string {
 	return dir + string(os.PathListSeparator) + path
 }
 
+// Compile builds mainFile (project-relative) inside projectDir.
 func (t *Tectonic) Compile(ctx context.Context, projectDir, mainFile string) (*Result, error) {
 	// tectonic runs in the main file's folder: a relative --outdir would point elsewhere.
 	projectDir, err := filepath.Abs(projectDir)
@@ -405,7 +406,8 @@ type slot struct {
 	cancel context.CancelFunc
 }
 
-func (r *Runner) Compile(ctx context.Context, key, projectDir, mainFile string) (*Result, error) {
+// Compile runs j for the project key.
+func (r *Runner) Compile(ctx context.Context, key string, j Job) (*Result, error) {
 	r.mu.Lock()
 	if r.running == nil {
 		r.running = map[string]*slot{}
@@ -435,7 +437,7 @@ func (r *Runner) Compile(ctx context.Context, key, projectDir, mainFile string) 
 	act := r.startActivity(key, state)
 	defer r.endActivity(key, act)
 	ctx = WithReporter(ctx, func(e Event) { r.onEvent(act, e) })
-	return r.Compiler.Compile(ctx, projectDir, mainFile)
+	return r.Compiler.Compile(ctx, j)
 }
 
 // bin is the tectonic to run: Bin, else the one internal/tools finds.

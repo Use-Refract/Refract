@@ -55,7 +55,7 @@ type waiter struct {
 	replaced bool
 }
 
-func (q *Queue) Compile(ctx context.Context, projectDir, mainFile string) (*Result, error) {
+func (q *Queue) Compile(ctx context.Context, j Job) (*Result, error) {
 	if ctx.Err() != nil {
 		return superseded(), nil
 	}
@@ -64,7 +64,7 @@ func (q *Queue) Compile(ctx context.Context, projectDir, mainFile string) (*Resu
 		key = u.ID
 	}
 	assistant, _ := ctx.Value(assistantKey{}).(bool)
-	w := &waiter{key: key, dir: projectDir, done: make(chan struct{})}
+	w := &waiter{key: key, dir: j.Dir, done: make(chan struct{})}
 
 	q.mu.Lock()
 	q.enqueue(w, assistant)
@@ -113,7 +113,7 @@ func (q *Queue) Compile(ctx context.Context, projectDir, mainFile string) (*Resu
 	if report := reporterFrom(ctx); report != nil {
 		report(Event{Kind: Started})
 	}
-	return q.Next.Compile(ctx, projectDir, mainFile)
+	return q.Next.Compile(ctx, j)
 }
 
 func superseded() *Result { return &Result{Superseded: true, Problems: []Problem{}} }

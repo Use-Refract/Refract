@@ -230,13 +230,13 @@ func TestRunnerActivity(t *testing.T) {
 	bin, _ := fakeTectonic(t, "echo 'note: downloading a.sty'\necho 'note: downloading b.sty'\nsleep 30\n")
 	dir := t.TempDir()
 	write(t, dir, "main.tex", "x")
-	r := &Runner{Compiler: &Tectonic{Bin: bin, Timeout: time.Minute}}
+	r := &Runner{Compiler: &Engines{Tectonic: &Tectonic{Bin: bin, Timeout: time.Minute}}}
 	if got := r.Activity("p"); got.State != "idle" {
 		t.Fatalf("before: %+v", got)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { r.Compile(ctx, "p", dir, "main.tex"); close(done) }()
+	go func() { r.Compile(ctx, "p", Job{Dir: dir, MainFile: "main.tex", Engine: EngineTectonic}); close(done) }()
 	deadline := time.Now().Add(5 * time.Second)
 	var got Activity
 	for time.Now().Before(deadline) {
@@ -263,10 +263,10 @@ func TestRunnerActivityAfterTheDownloads(t *testing.T) {
 	bin, _ := fakeTectonic(t, "echo 'note: downloading a.sty'\nsleep 30\n")
 	dir := t.TempDir()
 	write(t, dir, "main.tex", "x")
-	r := &Runner{Compiler: &Tectonic{Bin: bin, Timeout: time.Minute}}
+	r := &Runner{Compiler: &Engines{Tectonic: &Tectonic{Bin: bin, Timeout: time.Minute}}}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { r.Compile(ctx, "p", dir, "main.tex"); close(done) }()
+	go func() { r.Compile(ctx, "p", Job{Dir: dir, MainFile: "main.tex", Engine: EngineTectonic}); close(done) }()
 	defer func() { cancel(); <-done }()
 	deadline := time.Now().Add(5 * time.Second)
 	for r.Activity("p").Downloaded != 1 && time.Now().Before(deadline) {
@@ -379,11 +379,11 @@ func TestRunnerQueuedUntilSlot(t *testing.T) {
 	bin, _ := fakeTectonic(t, "sleep 30\n")
 	dir := t.TempDir()
 	write(t, dir, "main.tex", "x")
-	q := &Queue{Next: &Tectonic{Bin: bin, Timeout: time.Minute}, Workers: 1}
+	q := &Queue{Next: &Engines{Tectonic: &Tectonic{Bin: bin, Timeout: time.Minute}}, Workers: 1}
 	r := &Runner{Compiler: q}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { r.Compile(ctx, "p", dir, "main.tex"); close(done) }()
+	go func() { r.Compile(ctx, "p", Job{Dir: dir, MainFile: "main.tex", Engine: EngineTectonic}); close(done) }()
 	defer func() { cancel(); <-done }()
 	deadline := time.Now().Add(5 * time.Second)
 	for r.Activity("p").State != "compiling" && time.Now().Before(deadline) {
@@ -394,7 +394,7 @@ func TestRunnerQueuedUntilSlot(t *testing.T) {
 	}
 	// A second project waits behind the only worker.
 	done2 := make(chan struct{})
-	go func() { r.Compile(ctx, "q", dir, "main.tex"); close(done2) }()
+	go func() { r.Compile(ctx, "q", Job{Dir: dir, MainFile: "main.tex", Engine: EngineTectonic}); close(done2) }()
 	defer func() { <-done2 }()
 	for r.Activity("q").State == "idle" && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
