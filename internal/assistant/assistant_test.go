@@ -73,7 +73,7 @@ func done(text string) []ai.Event {
 
 type okCompiler struct{}
 
-func (okCompiler) Compile(context.Context, string, string) (*compile.Result, error) {
+func (okCompiler) Compile(context.Context, compile.Job) (*compile.Result, error) {
 	return &compile.Result{OK: true}, nil
 }
 

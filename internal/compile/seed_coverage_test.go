@@ -48,7 +48,7 @@ func TestSeedCoversBuiltInTemplates(t *testing.T) {
 		t.Fatal(err)
 	}
 	tc := &Tectonic{Bundle: seed.BundleURL, CacheDir: cache, Seed: seed, Timeout: 90 * time.Second}
-	runner := &Runner{Compiler: tc}
+	runner := &Runner{Compiler: &Engines{Tectonic: tc}}
 
 	tmp := t.TempDir()
 	db, err := store.Open(filepath.Join(tmp, "test.db"))
@@ -74,7 +74,7 @@ func TestSeedCoversBuiltInTemplates(t *testing.T) {
 					t.Fatal(err)
 				}
 				projectDir := s.Path(p.ID)
-				res, err := runner.Compile(ctx, p.ID, projectDir, p.MainFile)
+				res, err := runner.Compile(ctx, p.ID, Job{Dir: projectDir, MainFile: p.MainFile, Engine: EngineTectonic})
 				if err != nil {
 					t.Fatal(err)
 				}

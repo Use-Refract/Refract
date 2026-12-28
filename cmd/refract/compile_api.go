@@ -101,7 +101,7 @@ func (a *compileAPI) compile(w http.ResponseWriter, r *http.Request) {
 		httpError(w, errors.New("choose the main file first"), http.StatusBadRequest)
 		return
 	}
-	res, err := a.runner.Compile(r.Context(), p.ID, a.svc.Path(p.ID), p.MainFile)
+	res, err := a.runner.Compile(r.Context(), p.ID, compile.Job{Dir: a.svc.Path(p.ID), MainFile: p.MainFile, Engine: compile.EngineTectonic})
 	if errors.Is(err, compile.ErrBusy) {
 		kindError(w, http.StatusTooManyRequests, "compile_busy", err)
 		return

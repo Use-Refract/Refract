@@ -434,8 +434,8 @@ try write-build touch "$out/ok"
 	b, _ := os.ReadFile(e.tect.Bin)
 	os.WriteFile(e.tect.Bin, append(b, script...), 0o755)
 
-	q := &Queue{Next: e.tect, Workers: 1}
-	res, err := q.Compile(AsAssistant(context.Background()), wt, "main.tex")
+	q := &Queue{Next: &Engines{Tectonic: e.tect}, Workers: 1}
+	res, err := q.Compile(AsAssistant(context.Background()), Job{Dir: wt, MainFile: "main.tex", Engine: EngineTectonic})
 	if err != nil || res.TimedOut || res.Superseded {
 		t.Fatalf("result = %+v, %v", res, err)
 	}

@@ -197,15 +197,15 @@ func TestRunnerNewCompileCancelsRunningOne(t *testing.T) {
 	tc := tectonic(t)
 	dir := t.TempDir()
 	write(t, dir, "main.tex", infiniteLoop)
-	r := &Runner{Compiler: tc}
+	r := &Runner{Compiler: &Engines{Tectonic: tc}}
 	first := make(chan *Result)
 	go func() {
-		res, _ := r.Compile(context.Background(), "p", dir, "main.tex")
+		res, _ := r.Compile(context.Background(), "p", Job{Dir: dir, MainFile: "main.tex", Engine: EngineTectonic})
 		first <- res
 	}()
 	time.Sleep(1500 * time.Millisecond) // let the first build start
 	write(t, dir, "main.tex", "\\documentclass{article}\n\\begin{document}\nFixed.\n\\end{document}\n")
-	second, err := r.Compile(context.Background(), "p", dir, "main.tex")
+	second, err := r.Compile(context.Background(), "p", Job{Dir: dir, MainFile: "main.tex", Engine: EngineTectonic})
 	if err != nil || !second.OK {
 		t.Fatalf("second compile: %+v %v", second, err)
 	}

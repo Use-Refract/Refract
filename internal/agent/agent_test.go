@@ -57,10 +57,10 @@ func say(text string) []ai.Event {
 
 type fakeCompiler struct{ errorsLeft int }
 
-func (c *fakeCompiler) Compile(_ context.Context, dir, main string) (*compile.Result, error) {
-	b, _ := os.ReadFile(filepath.Join(dir, main))
+func (c *fakeCompiler) Compile(_ context.Context, j compile.Job) (*compile.Result, error) {
+	b, _ := os.ReadFile(filepath.Join(j.Dir, j.MainFile))
 	if strings.Contains(string(b), `\oops`) {
-		return &compile.Result{Problems: []compile.Problem{{Severity: "error", Kind: "error", File: main, Line: 3, Message: "Undefined control sequence"}}}, nil
+		return &compile.Result{Problems: []compile.Problem{{Severity: "error", Kind: "error", File: j.MainFile, Line: 3, Message: "Undefined control sequence"}}}, nil
 	}
 	return &compile.Result{OK: true}, nil
 }
@@ -325,7 +325,7 @@ func TestProjectInstructionsStayInTheWorktree(t *testing.T) {
 
 type failingCompiler struct{ err error }
 
-func (c failingCompiler) Compile(context.Context, string, string) (*compile.Result, error) {
+func (c failingCompiler) Compile(context.Context, compile.Job) (*compile.Result, error) {
 	return nil, c.err
 }
 
