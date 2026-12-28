@@ -644,3 +644,26 @@ func TestPlanAndSizeColumnsAreDropped(t *testing.T) {
 		}
 	})
 }
+
+// Projects made before there was a choice keep compiling with Tectonic.
+func TestEngineMigrationKeepsTectonic(t *testing.T) {
+	idx := slices.IndexFunc(migrations, func(m string) bool { return strings.Contains(m, "projects ADD COLUMN engine") })
+	if idx < 0 {
+		t.Fatal("no migration adds projects.engine")
+	}
+	path := filepath.Join(t.TempDir(), "refract.db")
+	old := at(t, path, idx)
+	if _, err := old.Exec(`INSERT INTO projects (id, name, created_at, updated_at, owner) VALUES ('p', 'Paper', 1, 2, 'u')`); err != nil {
+		t.Fatal(err)
+	}
+	old.Close()
+	db, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var name, engine string
+	if err := db.QueryRow(`SELECT name, engine FROM projects WHERE id = 'p'`).Scan(&name, &engine); err != nil || name != "Paper" || engine != "tectonic" {
+		t.Fatalf("got %q %q, %v", name, engine, err)
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ponytojas/Refract/internal/engine"
 	"github.com/ponytojas/Refract/internal/pdftex"
 )
 
@@ -38,10 +39,17 @@ var shellEscapePackages = []string{"minted", "pythontex", "svg"}
 
 const fontFix = "Put the font files in a fonts/ folder in the project and load them with Path = fonts/, Extension = .otf (or .ttf). Fonts that ship with TeX (Latin Modern etc.) can be loaded by file name."
 
-// Check scans the project's TeX sources for portability problems. biber says
-// whether this installation can run biber (an executable from tools.Biber): without it
-// biblatex needs backend=bibtex.
-func Check(dir string, biber bool) ([]Warning, error) {
+// CheckOptions is what the check depends on besides the sources.
+type CheckOptions struct {
+	// Biber says whether Tectonic can run biber here (an executable from
+	// tools.Biber): without it biblatex needs backend=bibtex. The other
+	// engines come with their own.
+	Biber  bool
+	Engine engine.ID // the one the project compiles with
+}
+
+// Check scans the project's TeX sources for portability problems.
+func Check(dir string, opts CheckOptions) ([]Warning, error) {
 	var out []Warning
 	exists := func(rel string) bool {
 		_, err := os.Stat(filepath.Join(dir, filepath.FromSlash(rel)))
@@ -57,16 +65,20 @@ func Check(dir string, biber bool) ([]Warning, error) {
 		if err != nil {
 			return err
 		}
-		out = append(out, checkSource(rel, string(b), exists, biber)...)
+		out = append(out, checkSource(rel, string(b), exists, opts)...)
 		return nil
 	})
 	return out, err
 }
 
 // exists reports whether a project-relative path exists (used for font Path= checks).
-func checkSource(file, src string, exists func(rel string) bool, biber bool) []Warning {
-	neutral, _ := pdftex.Neutralize([]byte(src)) // the same length: offsets still match src
-	kept := stripComments(string(neutral))
+func checkSource(file, src string, exists func(rel string) bool, opt CheckOptions) []Warning {
+	kept := src
+	if opt.Engine == engine.Tectonic { // only its compiles leave lines out
+		neutral, _ := pdftex.Neutralize([]byte(src)) // the same length: offsets still match src
+		kept = string(neutral)
+	}
+	kept = stripComments(kept)
 	src = stripComments(src)
 	var out []Warning
 	add := func(offset int, kind, msg string) {
@@ -91,7 +103,7 @@ func checkSource(file, src string, exists func(rel string) bool, biber bool) []W
 		for pkg := range strings.SplitSeq(sub(src, m, 2), ",") {
 			pkg = strings.TrimSpace(pkg)
 			switch {
-			case pkg == "biblatex" && !biber && !reBibtex.MatchString(sub(src, m, 1)):
+			case pkg == "biblatex" && opt.Engine == engine.Tectonic && !opt.Biber && !reBibtex.MatchString(sub(src, m, 1)):
 				add(m[0], "biber", `biblatex without backend=bibtex needs biber, and this Refract installation does not include it. Reinstall Refract (or ask whoever runs this server to set REFRACT_BIBER_BIN), or load biblatex with \usepackage[backend=bibtex]{biblatex}.`)
 			case slices.Contains(shellEscapePackages, pkg):
 				add(m[0], "shell-escape", pkg+" needs shell escape, which is disabled because compilation runs untrusted. It will not work.")
@@ -101,16 +113,23 @@ func checkSource(file, src string, exists func(rel string) bool, biber bool) []W
 	// Overleaf compiles with pdfLaTeX by default; Tectonic is XeTeX, which lacks most of its
 	// parameters. The compiler leaves out the usual ones where they stand on a line of their own
 	// (pdftex.Neutralize), so only the others are reported. Guarded lines (\ifdefined\pdfhorigin …\fi) work.
+	if opt.Engine == engine.PDFLaTeX {
+		return out
+	}
 	for _, m := range rePdfAssign.FindAllStringSubmatchIndex(kept, -1) {
 		name := sub(kept, m, 1)
 		if slices.Contains(xetexPdfParams, name) || pdfGuarded(kept[max(0, m[0]-200):m[0]], name) {
 			continue
 		}
+		compiler := "XeLaTeX"
+		if opt.Engine == engine.LuaLaTeX {
+			compiler = "LuaLaTeX"
+		}
 		fix := `Delete it, or keep it for pdfLaTeX by writing \ifdefined\` + name + ` … \fi around it.`
-		if pdftex.Ignored(name) {
+		if opt.Engine == engine.Tectonic && pdftex.Ignored(name) {
 			fix = `Put it at the start of a line in the preamble, where Refract ignores it, or delete it.`
 		}
-		add(m[0], "pdftex-only", `\`+name+` exists only in pdfLaTeX (Overleaf's usual compiler); Refract compiles with XeLaTeX, where setting it causes errors. `+fix)
+		add(m[0], "pdftex-only", `\`+name+` exists only in pdfLaTeX (Overleaf's usual compiler); this project compiles with `+compiler+`, where setting it causes errors. `+fix)
 	}
 	return out
 }

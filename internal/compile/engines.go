@@ -4,13 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	"github.com/ponytojas/Refract/internal/engine"
 )
 
 // Engine is the program that turns a project's sources into a PDF.
-type Engine string
+type Engine = engine.ID
 
-// EngineTectonic is the default: XeTeX with its own package bundle.
-const EngineTectonic Engine = "tectonic"
+const EngineTectonic = engine.Tectonic
 
 // ErrEngineUnavailable means this installation can't compile with the engine
 // asked for. Nothing else is used in its place: another engine can give a
@@ -31,9 +32,12 @@ type Engines struct {
 	Tectonic *Tectonic
 }
 
+// Has reports whether jobs for id can be compiled here.
+func (e *Engines) Has(id Engine) bool { return id == EngineTectonic && e.Tectonic != nil }
+
 func (e *Engines) Compile(ctx context.Context, j Job) (*Result, error) {
-	if j.Engine == EngineTectonic && e.Tectonic != nil {
-		return e.Tectonic.Compile(ctx, j.Dir, j.MainFile)
+	if !e.Has(j.Engine) {
+		return nil, fmt.Errorf("%w: %q", ErrEngineUnavailable, j.Engine)
 	}
-	return nil, fmt.Errorf("%w: %q", ErrEngineUnavailable, j.Engine)
+	return e.Tectonic.Compile(ctx, j.Dir, j.MainFile)
 }

@@ -186,6 +186,8 @@ export function describe(e: ApiError): string {
       return t('The server is busy. Try again in a moment.')
     case 'compile_own_busy':
       return t('Another of your compiles is still running. Try again when it finishes.')
+    case 'engine_unavailable':
+      return t("This project's LaTeX engine isn't available in this installation.")
     case 'unsafe_build_dir':
       return t(
         "This project can't compile: its .refract folder is a link or not a folder. Delete .refract and compile again.",

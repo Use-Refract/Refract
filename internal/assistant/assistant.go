@@ -21,7 +21,6 @@ import (
 	"github.com/ponytojas/Refract/internal/access"
 	"github.com/ponytojas/Refract/internal/agent"
 	"github.com/ponytojas/Refract/internal/ai"
-	"github.com/ponytojas/Refract/internal/compile"
 	"github.com/ponytojas/Refract/internal/projects"
 )
 
@@ -424,7 +423,7 @@ func (s *Service) Ask(ctx context.Context, chatID, text string, ec Context, want
 	if s.Provider != nil {
 		a.Provider = s.Provider(ctx)
 	}
-	t.Reply, err = a.Run(ctx, agent.Input{Dir: dir, MainFile: p.MainFile, Engine: compile.EngineTectonic, History: history, Message: t.Message}, func(e agent.Event) {
+	t.Reply, err = a.Run(ctx, agent.Input{Dir: dir, MainFile: p.MainFile, Engine: p.Engine, History: history, Message: t.Message}, func(e agent.Event) {
 		switch e.Type {
 		case "activity":
 			t.Activity = append(t.Activity, e.Activity)

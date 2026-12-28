@@ -4,6 +4,7 @@ package projects
 
 import (
 	"github.com/ponytojas/Refract/internal/access"
+	"github.com/ponytojas/Refract/internal/engine"
 
 	"archive/zip"
 	"context"
@@ -11,6 +12,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -29,6 +31,7 @@ type Project struct {
 	ID         string    `json:"id"`
 	Name       string    `json:"name"`
 	MainFile   string    `json:"main_file"`
+	Engine     engine.ID `json:"engine"`
 	CreatedAt  time.Time `json:"created_at"`
 	UpdatedAt  time.Time `json:"updated_at"`
 	Owner      string    `json:"-"` // user id
@@ -79,7 +82,7 @@ type Service struct {
 // Path returns a project's directory.
 func (s *Service) Path(id string) string { return filepath.Join(s.Dir, id) }
 
-const projectCols = `id, name, main_file, created_at, updated_at, owner, is_template`
+const projectCols = `id, name, main_file, created_at, updated_at, owner, is_template, engine`
 
 // List returns the request user's projects; none without a user.
 func (s *Service) List(ctx context.Context) ([]Project, error) {
@@ -151,7 +154,8 @@ func (s *Service) create(ctx context.Context, name string, fill func(dir string)
 
 type creation struct {
 	template bool
-	mainFile *string // nil: detect it, otherwise preserve the selected main file
+	mainFile *string   // nil: detect it, otherwise preserve the selected main file
+	engine   engine.ID // empty: the default
 }
 
 func (s *Service) createWith(ctx context.Context, name string, fill func(dir string) ([]string, error), message string, opts creation) (*ImportResult, error) {
@@ -183,7 +187,10 @@ func (s *Service) createWith(ctx context.Context, name string, fill func(dir str
 	if opts.mainFile != nil {
 		main, candidates = *opts.mainFile, nil
 	}
-	warnings, err := Check(tmp, s.Biber)
+	if opts.engine == "" {
+		opts.engine = engine.Tectonic
+	}
+	warnings, err := Check(tmp, CheckOptions{Biber: s.Biber, Engine: opts.engine})
 	if err != nil {
 		return nil, err
 	}
@@ -196,9 +203,9 @@ func (s *Service) createWith(ctx context.Context, name string, fill func(dir str
 		return nil, err
 	}
 	now := time.Now()
-	p := &Project{ID: id, Name: name, MainFile: main, CreatedAt: now, UpdatedAt: now, Owner: u.ID, IsTemplate: opts.template}
-	if _, err := s.DB.ExecContext(ctx, `INSERT INTO projects (id, name, main_file, created_at, updated_at, owner, is_template) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		p.ID, p.Name, p.MainFile, now.Unix(), now.Unix(), p.Owner, p.IsTemplate); err != nil {
+	p := &Project{ID: id, Name: name, MainFile: main, Engine: opts.engine, CreatedAt: now, UpdatedAt: now, Owner: u.ID, IsTemplate: opts.template}
+	if _, err := s.DB.ExecContext(ctx, `INSERT INTO projects (id, name, main_file, created_at, updated_at, owner, is_template, engine) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		p.ID, p.Name, p.MainFile, now.Unix(), now.Unix(), p.Owner, p.IsTemplate, p.Engine); err != nil {
 		os.RemoveAll(s.Path(id))
 		return nil, err
 	}
@@ -218,6 +225,15 @@ func (s *Service) Rename(ctx context.Context, id, name string) error {
 		return errors.New("name required")
 	}
 	return s.update(ctx, id, `UPDATE projects SET name = ?, updated_at = ? WHERE id = ?`, name)
+}
+
+// SetEngine sets the engine the project compiles with. Whether this
+// installation has it is the caller's to check.
+func (s *Service) SetEngine(ctx context.Context, id string, e engine.ID) error {
+	if !engine.Known(e) {
+		return fmt.Errorf("unknown LaTeX engine %q", e)
+	}
+	return s.update(ctx, id, `UPDATE projects SET engine = ?, updated_at = ? WHERE id = ?`, string(e))
 }
 
 // SetMainFile sets the file to compile; it must be an existing .tex file in the project.
@@ -255,10 +271,11 @@ func (s *Service) update(ctx context.Context, id, query, value string) error {
 
 // Check re-runs the portability checks on a project.
 func (s *Service) Check(ctx context.Context, id string) ([]Warning, error) {
-	if _, err := s.Get(ctx, id); err != nil {
+	p, err := s.Get(ctx, id)
+	if err != nil {
 		return nil, err
 	}
-	w, err := Check(s.Path(id), s.Biber)
+	w, err := Check(s.Path(id), CheckOptions{Biber: s.Biber, Engine: p.Engine})
 	if w == nil {
 		w = []Warning{}
 	}
@@ -334,7 +351,7 @@ type scanner interface{ Scan(...any) error }
 func scan(row scanner, extra ...any) (*Project, error) {
 	var p Project
 	var created, updated int64
-	if err := row.Scan(append([]any{&p.ID, &p.Name, &p.MainFile, &created, &updated, &p.Owner, &p.IsTemplate}, extra...)...); err != nil {
+	if err := row.Scan(append([]any{&p.ID, &p.Name, &p.MainFile, &created, &updated, &p.Owner, &p.IsTemplate, &p.Engine}, extra...)...); err != nil {
 		return nil, err
 	}
 	p.CreatedAt, p.UpdatedAt = time.Unix(created, 0), time.Unix(updated, 0)

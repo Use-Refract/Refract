@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"mime/multipart"
 	"os"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/ponytojas/Refract/internal/access"
 	"github.com/ponytojas/Refract/internal/auth"
+	"github.com/ponytojas/Refract/internal/engine"
 	"github.com/ponytojas/Refract/internal/store"
 )
 
@@ -338,7 +340,7 @@ func TestCheckSource(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			exists := func(p string) bool { return p == "fonts" || p == "fonts/OpenSans-Regular.ttf" }
-			ws := checkSource("main.tex", c.src, exists, false)
+			ws := checkSource("main.tex", c.src, exists, CheckOptions{Engine: engine.Tectonic})
 			var kinds []string
 			for _, w := range ws {
 				kinds = append(kinds, w.Kind)
@@ -352,12 +354,82 @@ func TestCheckSource(t *testing.T) {
 
 func TestCheckSourceBiberAvailable(t *testing.T) {
 	src := `\usepackage[style=apa]{biblatex}`
-	if ws := checkSource("main.tex", src, func(string) bool { return false }, true); len(ws) != 0 {
+	if ws := checkSource("main.tex", src, func(string) bool { return false }, CheckOptions{Biber: true, Engine: engine.Tectonic}); len(ws) != 0 {
 		t.Errorf("biber is available, got warnings %+v", ws)
 	}
-	ws := checkSource("main.tex", src, func(string) bool { return false }, false)
+	ws := checkSource("main.tex", src, func(string) bool { return false }, CheckOptions{Engine: engine.Tectonic})
 	if len(ws) != 1 || ws[0].Kind != "biber" || !strings.Contains(ws[0].Message, "REFRACT_BIBER_BIN") || !strings.Contains(ws[0].Message, "backend=bibtex") {
 		t.Errorf("without biber: %+v", ws)
+	}
+}
+
+// What each engine can't do differs, and so does what the check reports.
+func TestCheckSourceByEngine(t *testing.T) {
+	src := "\\pdfoutput=1\n\\documentclass{article}\n\\pdfhorigin=1in\n\\usepackage{biblatex}\n\\usepackage{minted}\n"
+	for _, c := range []struct {
+		engine engine.ID
+		want   string // kind:line
+		names  string // the compiler the pdfTeX message names
+	}{
+		{engine.Tectonic, "biber:4 shell-escape:5 pdftex-only:3", "with XeLaTeX,"},
+		{engine.PDFLaTeX, "shell-escape:5", ""},
+		{engine.XeLaTeX, "shell-escape:5 pdftex-only:1 pdftex-only:3", "with XeLaTeX,"},
+		{engine.LuaLaTeX, "shell-escape:5 pdftex-only:1 pdftex-only:3", "with LuaLaTeX,"},
+	} {
+		var got []string
+		for _, w := range checkSource("main.tex", src, func(string) bool { return false }, CheckOptions{Engine: c.engine}) {
+			got = append(got, fmt.Sprintf("%s:%d", w.Kind, w.Line))
+			if w.Kind != "pdftex-only" {
+				continue
+			}
+			if !strings.Contains(w.Message, c.names) {
+				t.Errorf("%s: message doesn't say %q: %s", c.engine, c.names, w.Message)
+			}
+			if c.engine != engine.Tectonic && strings.Contains(w.Message, "Refract ignores it") {
+				t.Errorf("%s: only Tectonic's compiles ignore lines: %s", c.engine, w.Message)
+			}
+		}
+		if s := strings.Join(got, " "); s != c.want {
+			t.Errorf("%s: %q, want %q", c.engine, s, c.want)
+		}
+	}
+}
+
+func TestProjectEngine(t *testing.T) {
+	s := newService(t)
+	p, err := s.Create(ownerCtx, "Paper")
+	if err != nil || p.Engine != engine.Tectonic {
+		t.Fatalf("new project: %+v, %v; want Tectonic", p, err)
+	}
+	if err := s.WriteFile(ownerCtx, p.ID, "main.tex", strings.NewReader("\\documentclass{article}\n\\pdfhorigin=1in\n")); err != nil {
+		t.Fatal(err)
+	}
+	if ws, err := s.Check(ownerCtx, p.ID); err != nil || len(ws) != 1 {
+		t.Fatalf("Tectonic: warnings %+v, %v", ws, err)
+	}
+	if err := s.SetEngine(ownerCtx, p.ID, "plain"); err == nil {
+		t.Fatal("accepted an unknown engine")
+	}
+	if err := s.SetEngine(ownerCtx, p.ID, engine.PDFLaTeX); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Get(ownerCtx, p.ID); err != nil || got.Engine != engine.PDFLaTeX {
+		t.Fatalf("after the change: %+v, %v", got, err)
+	}
+	if ws, err := s.Check(ownerCtx, p.ID); err != nil || len(ws) != 0 {
+		t.Fatalf("pdfLaTeX: warnings %+v, %v", ws, err)
+	}
+	// A template and what is made from it keep the engine.
+	saved, err := s.SaveTemplate(ownerCtx, p.ID, "Mine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	made, err := s.CreateFromTemplate(ownerCtx, "Copy", saved.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Get(ownerCtx, made.ID); err != nil || got.Engine != engine.PDFLaTeX {
+		t.Fatalf("made from the template: %+v, %v", got, err)
 	}
 }
 

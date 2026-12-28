@@ -130,6 +130,9 @@ var migrations = []string{
 	`ALTER TABLE projects DROP COLUMN size_bytes;
 	ALTER TABLE projects DROP COLUMN size_measured_at;
 	ALTER TABLE users DROP COLUMN plan`,
+	// The LaTeX engine each project compiles with (internal/engine). No CHECK:
+	// the list will grow, and the service validates it.
+	`ALTER TABLE projects ADD COLUMN engine TEXT NOT NULL DEFAULT 'tectonic'`,
 }
 
 // Open opens (creating if needed) the database at path and applies pending migrations.

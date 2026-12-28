@@ -133,7 +133,7 @@ func (s *Service) SaveTemplate(ctx context.Context, id, name string) (*Template,
 func (s *Service) copyProject(ctx context.Context, source *Project, name string, template bool) (*Project, error) {
 	res, err := s.createWith(ctx, name, func(dir string) ([]string, error) {
 		return extract(dir, projectSource(ctx, s.Path(source.ID)), s.Limits)
-	}, "copy project source", creation{template: template, mainFile: &source.MainFile})
+	}, "copy project source", creation{template: template, mainFile: &source.MainFile, engine: source.Engine})
 	if err != nil {
 		return nil, err
 	}

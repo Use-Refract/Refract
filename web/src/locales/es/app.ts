@@ -184,6 +184,8 @@ export default {
   'Too many failed attempts. Try again in a few minutes.':
     'Demasiados intentos fallidos. Vuelve a intentarlo dentro de unos minutos.',
   'The server is busy. Try again in a moment.': 'El servidor está ocupado. Inténtalo de nuevo en un momento.',
+  "This project's LaTeX engine isn't available in this installation.":
+    'El motor de LaTeX de este proyecto no está disponible en esta instalación.',
   'Another of your compiles is still running. Try again when it finishes.':
     'Otra de tus compilaciones sigue en curso. Inténtalo de nuevo cuando termine.',
   "This project can't compile: its .refract folder is a link or not a folder. Delete .refract and compile again.":
