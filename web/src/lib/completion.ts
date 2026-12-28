@@ -7,17 +7,25 @@ import {
   pickedCompletion,
   snippet,
 } from '@codemirror/autocomplete'
+import { indentUnit } from '@codemirror/language'
 import { type EditorState, type Extension, StateField } from '@codemirror/state'
 import { type EditorView, showTooltip, type Tooltip } from '@codemirror/view'
 
 export type Citation = { key: string; title?: string; author?: string; year?: string }
 export type ProjectSymbols = { labels: string[]; citations: Citation[]; files: string[] }
 export const noSymbols: ProjectSymbols = { labels: [], citations: [], files: [] }
-export type CompletionEnv = { symbols: ProjectSymbols; path: string; mainFile: string }
+export type CompletionEnv = {
+  symbols: ProjectSymbols
+  path: string
+  mainFile: string
+  preview?: (image: string) => Completion['info'] // shown beside the list for the chosen image
+}
 // By label: detail shows next to the name (its arguments), info in a panel beside the list.
 export type CompletionHelp = Record<string, { detail?: string; info?: string }>
 type Lists = { commands: Completion[]; begin: Completion[]; end: Completion[] }
 
+// An option that stands for an image of the project: image is its path from the project's root.
+export type ImageCompletion = Completion & { image: string }
 type Apply = (view: EditorView, completion: Completion, from: number, to: number) => void
 
 const words = (s: string) => s.split(' ')
@@ -111,7 +119,60 @@ const applyCommand =
     else snippet(label + '{${}}'.repeat(args))(view, completion, from, to)
   }
 
+// \image isn't LaTeX: typing it lists the project's images, and choosing one replaces it with LaTeX.
+const figureCommand = '\\image'
+const figureBefore = /(?:^|[^\\])(?:\\\\)*\\image([^\s{}\\]*)$/
+const floats = /\\(begin|end)\s*\{(?:(?:sub|wrap)?figure|table)\*?\}/g
+
+// Whether text ending at the cursor leaves it inside a figure or table, where another can't go.
+function inFloat(before: string): boolean {
+  let depth = 0
+  for (const m of before.replace(/(^|[^\\])%.*/g, '$1').matchAll(floats))
+    depth = Math.max(0, depth + (m[1] === 'begin' ? 1 : -1))
+  return depth > 0
+}
+
+// fig:name after the file, with a number when that label is taken.
+function figureLabel(path: string, taken: (label: string) => boolean): string {
+  const name = path
+    .slice(path.lastIndexOf('/') + 1)
+    .replace(/\.[^.]*$/, '')
+    .replace(/[\s\\{}%#$&~^,]+/g, '-')
+  let label = `fig:${name}`
+  for (let n = 2; taken(label); n++) label = `fig:${name}-${n}`
+  return label
+}
+
+// Replace \image with a figure, leaving the cursor in its caption. Inside a figure or table, only the image.
+const applyFigure =
+  (path: string, labels: string[]): Apply =>
+  (view, completion, from, to) => {
+    const { state } = view
+    const start = from - figureCommand.length
+    const image = `\\includegraphics[width=\\linewidth]{${path}}`
+    const doc = state.doc.toString()
+    let text = image
+    let cursor = image.length
+    if (!inFloat(doc.slice(0, start))) {
+      const line = state.doc.lineAt(start)
+      const indent = line.text.match(/^\s*/)![0]
+      const inner = `\n${indent}${state.facet(indentUnit)}`
+      const label = figureLabel(path, (l) => labels.includes(l) || doc.includes(`\\label{${l}}`))
+      const caption = `\\begin{figure}${inner}\\centering${inner}${image}${inner}\\caption{`
+      text = `${caption}}${inner}\\label{${label}}\n${indent}\\end{figure}`
+      cursor = caption.length
+    }
+    view.dispatch({
+      changes: { from: start, to, insert: text },
+      selection: { anchor: start + cursor },
+      scrollIntoView: true,
+      userEvent: 'input.complete',
+      annotations: pickedCompletion.of(completion),
+    })
+  }
+
 const commands: Completion[] = [
+  { label: figureCommand },
   ...noArgument.map((name) => ({ label: `\\${name}` })),
   ...[...oneArgument, ...openers].map((name) => {
     const label = name.startsWith('\\') ? name : `\\${name}`
@@ -133,6 +194,27 @@ function commandResult(before: string, pos: number, explicit: boolean, lists: Li
   }
 }
 
+// TeX resolves paths from the directory Tectonic runs in: the main file's.
+const compileDir = (env: CompletionEnv) =>
+  env.mainFile.includes('/') ? env.mainFile.slice(0, env.mainFile.lastIndexOf('/')) : ''
+
+function imageOptions(env: CompletionEnv, apply: (path: string) => Apply): ImageCompletion[] {
+  const dir = compileDir(env)
+  return env.symbols.files
+    .filter((f) => /\.(?:pdf|png|jpe?g)$/i.test(f))
+    .map((f) => {
+      const path = relativeTo(dir, f)
+      return { label: path, apply: apply(path), image: f, info: env.preview?.(f) }
+    })
+}
+
+function figureResult(before: string, pos: number, env: CompletionEnv): CompletionResult | null {
+  const query = before.match(figureBefore)?.[1]
+  if (query === undefined) return null
+  const options = imageOptions(env, (path) => applyFigure(path, env.symbols.labels))
+  return { from: pos - query.length, options, validFor: /^[^\s{}\\]*$/ }
+}
+
 function argumentOptions(name: string, env: CompletionEnv, lists: Lists): CompletionResult['options'] | null {
   if (name === 'begin') return lists.begin
   if (name === 'end') return lists.end
@@ -148,16 +230,12 @@ function argumentOptions(name: string, env: CompletionEnv, lists: Lists): Comple
     }))
   }
   if (!fileCommands.includes(name)) return null
-  // TeX resolves these from the directory Tectonic runs in: the main file's.
-  const dir = env.mainFile.includes('/') ? env.mainFile.slice(0, env.mainFile.lastIndexOf('/')) : ''
-  const graphics = name === 'includegraphics'
-  const files = env.symbols.files.filter((f) =>
-    graphics ? /\.(?:pdf|png|jpe?g)$/i.test(f) : /\.tex$/i.test(f) && f !== env.path,
-  )
+  if (name === 'includegraphics') return imageOptions(env, (path) => applyArgument(path, closedPath))
+  const dir = compileDir(env)
+  const files = env.symbols.files.filter((f) => /\.tex$/i.test(f) && f !== env.path)
   return files.map((f) => {
-    const relative = relativeTo(dir, f)
     // \include{a.tex} would look for a.tex.tex.
-    const label = graphics ? relative : relative.replace(/\.tex$/i, '')
+    const label = relativeTo(dir, f).replace(/\.tex$/i, '')
     return { label, apply: applyArgument(label, closedPath) }
   })
 }
@@ -187,7 +265,10 @@ export function latexCompletion(env: () => CompletionEnv, help: CompletionHelp =
     const { state, pos, explicit } = context
     const line = state.doc.lineAt(pos)
     const before = line.text.slice(0, pos - line.from)
-    const result = commandResult(before, pos, explicit, lists) ?? argumentResult(before, pos, env(), lists)
+    const result =
+      figureResult(before, pos, env()) ??
+      commandResult(before, pos, explicit, lists) ??
+      argumentResult(before, pos, env(), lists)
     // Checked last: it reads the document up to the cursor, and most keystrokes end above.
     return result && !inLiteral(state.sliceDoc(0, pos)) ? result : null
   }
@@ -309,7 +390,7 @@ export function signatureHint(help: CompletionHelp): Extension {
 
 // Accepting one of these leaves the cursor in an argument with completions of its own.
 export function opensArgument(completion: Completion): boolean {
-  return openers.has(completion.label)
+  return openers.has(completion.label) || completion.label === figureCommand
 }
 
 // Whether text ending at the cursor leaves it in a comment or a literal environment.

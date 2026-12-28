@@ -33,6 +33,7 @@ A tour of everything Refract does, in the order you are likely to need it. Short
 - **Editor:** tabs, autosave and LaTeX syntax highlighting. <kbd>⌘S</kbd> saves at once.
 - **Completion** as you type: commands with their arguments and a short description, environments (`\begin{…}` closes itself), `\ref` from your labels, `\cite` from your `.bib` files (with author, year and title) and file paths in `\input`, `\include` and `\includegraphics`. <kbd>Ctrl</kbd>+<kbd>Space</kbd> shows completions.
 - **Outline:** a collapsible list of headings under the file tree, following `\input` and `\include`. Click one to jump to it.
+- **Figures:** type `\image` to choose one of the project's images by its thumbnail. It inserts a complete `figure`, ready for the caption; the document needs `\usepackage{graphicx}`.
 - **Fold sections** with the arrow beside each heading, or all at once from the command palette (⌘K). Jumping to a place inside a folded section opens it.
 - **Sticky scroll** keeps the enclosing sections and environments at the top of the editor as you scroll.
 - **Spellcheck** underlines misspelled words with your browser's spellchecker, skipping LaTeX commands, keys, paths, math, comments and code. The language comes from `babel` or `polyglossia`, or from **Document language** in the project menu. Chrome checks with the languages enabled in its own settings; Safari and the Mac app use the macOS dictionaries.

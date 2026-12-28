@@ -5,10 +5,12 @@ import { basicSetup } from 'codemirror'
 import { Compartment, EditorSelection, EditorState, Prec } from '@codemirror/state'
 import { EditorView, keymap, scrollPastEnd, tooltips } from '@codemirror/view'
 import { latexCompletion, opensArgument, type ProjectSymbols, signatureHint } from '@/lib/completion'
+import type { FileEntry } from './api'
 import { completionHelp } from '@/lib/completion-help'
 import { latex } from '@/lib/editor'
 import { sectionFolding, unfoldOver } from '@/lib/folding'
 import { spellcheck } from '@/lib/spellcheck'
+import { Thumbnails } from '@/lib/thumbnails'
 import { stickyScroll } from '@/lib/sticky-scroll'
 import { getPrefs, usePrefs } from '@/lib/prefs'
 import { accept, proposal as pendingProposal, proposalField, propose, reject } from '@/lib/proposal'
@@ -71,6 +73,7 @@ type Props = {
   proposal?: { path: string; from: number; to: number; original: string; text: string } // show as an inline diff
   onProposed?: (ok: boolean, pending?: boolean) => void // false: stale text or an unreviewed proposal
   symbols: RefObject<ProjectSymbols> // what completion offers; a ref, so a refresh doesn't render
+  files: FileEntry[] // the project's, to tell when an image changed
   mainFile?: string
   spellLang?: string // BCP 47 tag the browser spellchecks in
   readOnly?: boolean // nothing can change the text (a project in the trash); selecting and copying still work
@@ -101,6 +104,7 @@ export default function Editor({
   proposal,
   onProposed,
   symbols,
+  files,
   mainFile,
   spellLang = 'en',
   readOnly = false,
@@ -108,8 +112,8 @@ export default function Editor({
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
   const current = useRef(path)
-  const cb = useRef({ onChange, onSave, onCompile, onSync, onSelect, onCursor, mainFile })
-  cb.current = { onChange, onSave, onCompile, onSync, onSelect, onCursor, mainFile }
+  const cb = useRef({ onChange, onSave, onCompile, onSync, onSelect, onCursor, mainFile, files })
+  cb.current = { onChange, onSave, onCompile, onSync, onSelect, onCursor, mainFile, files }
 
   const [mounted, setMounted] = useState<EditorView | null>(null)
   const [limitTarget, setLimitTarget] = useState<LimitTarget | null>(null)
@@ -217,6 +221,8 @@ export default function Editor({
   }
 
   const { wrap, stickyScroll: showStickyHeaders, wordCountTitles, spellcheck: spellOn } = usePrefs()
+  const thumbnails = useRef<Thumbnails | null>(null)
+  thumbnails.current ??= new Thumbnails(projectId, () => cb.current.files)
   const extensions = useRef([
     basicSetup,
     scrollPastEnd(),
@@ -238,12 +244,14 @@ export default function Editor({
             symbols: symbols.current,
             path: current.current,
             mainFile: cb.current.mainFile ?? '',
+            preview: thumbnails.current!.preview,
           }),
           completionHelp,
         ),
       ],
       activateOnCompletion: opensArgument,
       icons: false,
+      addToOptions: [{ render: thumbnails.current.row, position: 20 }],
     }),
     signatureHint(completionHelp),
     // The panels around the editor clip anything that leaves it, so tooltips place themselves inside.
