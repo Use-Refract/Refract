@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import {
   Check,
   ChevronDown,
@@ -159,13 +159,17 @@ export default function PdfViewer({
         return { w: vp.width, h: vp.height }
       })
       if (cancelled) return loading.destroy()
-      const el = scroller.current
-      if (el) keep.current = { top: el.scrollTop, left: el.scrollLeft }
-      setMessage('')
-      setSizes(next)
-      task.current?.destroy() // free the previous document
-      task.current = loading
-      setDoc(loaded)
+      // Commit in this same task: the layout effect below restores the position read here, and a
+      // later commit would undo any scrolling done in between (a page jump, the wheel).
+      flushSync(() => {
+        const el = scroller.current
+        if (el) keep.current = { top: el.scrollTop, left: el.scrollLeft }
+        setMessage('')
+        setSizes(next)
+        task.current?.destroy() // free the previous document
+        task.current = loading
+        setDoc(loaded)
+      })
     })().catch((e) => !cancelled && setMessage(t('Could not load the PDF: {error}', { error: String(e) })))
     return () => {
       cancelled = true
