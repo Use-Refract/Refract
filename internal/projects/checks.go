@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/ponytojas/Refract/internal/pdftex"
 )
 
 // Warning is a non-blocking portability problem.
@@ -63,6 +65,8 @@ func Check(dir string, biber bool) ([]Warning, error) {
 
 // exists reports whether a project-relative path exists (used for font Path= checks).
 func checkSource(file, src string, exists func(rel string) bool, biber bool) []Warning {
+	neutral, _ := pdftex.Neutralize([]byte(src)) // the same length: offsets still match src
+	kept := stripComments(string(neutral))
 	src = stripComments(src)
 	var out []Warning
 	add := func(offset int, kind, msg string) {
@@ -94,15 +98,19 @@ func checkSource(file, src string, exists func(rel string) bool, biber bool) []W
 			}
 		}
 	}
-	// Overleaf compiles with pdfLaTeX by default; Tectonic is XeTeX, which has no such parameters,
-	// so the line is an "Undefined control sequence" before \documentclass. Guarded lines
-	// (\ifdefined\pdfminorversion …\fi) work, as arXiv often writes them.
-	for _, m := range rePdfAssign.FindAllStringSubmatchIndex(src, -1) {
-		name := sub(src, m, 1)
-		if slices.Contains(xetexPdfParams, name) || pdfGuarded(src[max(0, m[0]-200):m[0]], name) {
+	// Overleaf compiles with pdfLaTeX by default; Tectonic is XeTeX, which lacks most of its
+	// parameters. The compiler leaves out the usual ones where they stand on a line of their own
+	// (pdftex.Neutralize), so only the others are reported. Guarded lines (\ifdefined\pdfhorigin …\fi) work.
+	for _, m := range rePdfAssign.FindAllStringSubmatchIndex(kept, -1) {
+		name := sub(kept, m, 1)
+		if slices.Contains(xetexPdfParams, name) || pdfGuarded(kept[max(0, m[0]-200):m[0]], name) {
 			continue
 		}
-		add(m[0], "pdftex-only", `\`+name+` exists only in pdfLaTeX (Overleaf's usual compiler); Refract compiles with XeLaTeX, where this line is an error. Delete it, or keep it for pdfLaTeX by writing \ifdefined\`+name+` … \fi around it.`)
+		fix := `Delete it, or keep it for pdfLaTeX by writing \ifdefined\` + name + ` … \fi around it.`
+		if pdftex.Ignored(name) {
+			fix = `Put it at the start of a line in the preamble, where Refract ignores it, or delete it.`
+		}
+		add(m[0], "pdftex-only", `\`+name+` exists only in pdfLaTeX (Overleaf's usual compiler); Refract compiles with XeLaTeX, where setting it causes errors. `+fix)
 	}
 	return out
 }

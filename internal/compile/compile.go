@@ -123,13 +123,15 @@ func (t *Tectonic) Compile(ctx context.Context, projectDir, mainFile string) (*R
 			}
 			return nil, err
 		}
-		if setup != "" {
-			sourceDir, err = fontSource(projectDir, mainFile, setup)
-			if err != nil {
-				return nil, err
-			}
-			defer os.RemoveAll(sourceDir)
+	}
+	rewritten := pdftexRewrites(projectDir)
+	staged := setup != "" || len(rewritten) > 0
+	if staged {
+		sourceDir, err = stageSource(projectDir, mainFile, setup, rewritten)
+		if err != nil {
+			return nil, err
 		}
+		defer os.RemoveAll(sourceDir)
 	}
 	// A log left by the previous build would report stale problems if this one dies early.
 	removeIn(out, stem+".log")
@@ -206,7 +208,7 @@ func (t *Tectonic) Compile(ctx context.Context, projectDir, mainFile string) (*R
 	dlMu.Lock()
 	downloads, wasStopped := dl, stopped
 	dlMu.Unlock()
-	if setup != "" {
+	if staged {
 		if err := restoreSyncPaths(out, stem+".synctex.gz", sourceDir, projectDir); err != nil {
 			return nil, err
 		}

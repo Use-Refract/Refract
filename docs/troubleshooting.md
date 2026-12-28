@@ -40,7 +40,7 @@ Tectonic downloads the LaTeX packages a document needs the first time. The Mac a
 The document uses a package that isn't cached yet. Compile again once you are connected; your text is kept.
 
 **My Overleaf project doesn't compile.**
-Refract compiles with XeLaTeX, Overleaf with pdfLaTeX by default. Open the project's checks: they point out pdfTeX-only settings (`\pdfoutput=1`, `\pdfminorversion=7`…), packages that need shell escape and missing fonts, and say how to fix each.
+Refract compiles with XeLaTeX, Overleaf with pdfLaTeX by default. Refract ignores the usual pdfTeX-only lines (`\pdfoutput=1`, `\pdfminorversion=7`, `\input{glyphtounicode}`…) without changing your files. For the rest, open the project's checks: they point out other pdfTeX-only settings, packages that need shell escape and missing fonts, and say how to fix each.
 
 **Citations stay "undefined" with `biblatex`, or a warning says biber isn't included.**
 On Windows, and when building from source, there is no biber: use `\usepackage[backend=bibtex]{biblatex}`.

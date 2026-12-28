@@ -6,6 +6,7 @@ Notable changes to Refract. The format follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- Documents with pdfTeX-only settings (`\pdfoutput=1`, which arXiv recommends, `\pdfminorversion=7`, `\input{glyphtounicode}` and similar) compile. Refract leaves those lines out when it compiles, without changing your files, and the project checks only flag the ones it can't leave out.
 - Changing page or scrolling in the PDF at the moment a recompiled document replaces it is no longer undone.
 
 ## [1.0.0] - 2026-12-18

@@ -12,13 +12,17 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/ponytojas/Refract/internal/pdftex"
 )
 
-// fontSource keeps the real main file's name: Tectonic uses that name to
+// stageSource keeps the real main file's name: Tectonic uses that name to
 // discover BibTeX's .aux and Biber's .run.xml. Redefining TeX's jobname when
 // compiling stdin leaves those files invisible to Tectonic's bibliography pass.
 // Hard links make a cheap source snapshot; editor saves use atomic renames.
-func fontSource(projectDir, mainFile, setup string) (string, error) {
+//
+// rewritten holds the files pdftexRewrites changed, by project-relative path.
+func stageSource(projectDir, mainFile, setup string, rewritten map[string][]byte) (string, error) {
 	stage, err := os.MkdirTemp(filepath.Join(projectDir, ".refract"), "compile-")
 	if err != nil {
 		return "", err
@@ -44,10 +48,12 @@ func fontSource(projectDir, mainFile, setup string) (string, error) {
 			return nil
 		}
 		dest := filepath.Join(stage, rel)
-		if filepath.ToSlash(rel) == mainFile {
-			b, err := os.ReadFile(p)
-			if err != nil {
-				return err
+		b, changed := rewritten[filepath.ToSlash(rel)]
+		if filepath.ToSlash(rel) == mainFile && setup != "" {
+			if !changed {
+				if b, err = os.ReadFile(p); err != nil {
+					return err
+				}
 			}
 			// A leading UTF-8 BOM must not move into the middle of the line
 			// when setup is prepended. Leave the original file untouched.
@@ -56,6 +62,9 @@ func fontSource(projectDir, mainFile, setup string) (string, error) {
 			// unchanged, including diagnostics and SyncTeX.
 			prefix := strings.ReplaceAll(setup, "\n", " ") + " "
 			return os.WriteFile(dest, append([]byte(prefix), b...), 0o600)
+		}
+		if changed {
+			return os.WriteFile(dest, b, 0o600)
 		}
 		return linkSource(p, dest)
 	})
@@ -87,6 +96,47 @@ func fontSource(projectDir, mainFile, setup string) (string, error) {
 	}
 	ok = true
 	return stage, nil
+}
+
+// maxRewrite is the largest source looked at for pdfTeX-only settings: they sit
+// in preambles and classes, not in files of megabytes.
+const maxRewrite = 4 << 20
+
+// pdftexRewrites returns, by project-relative path, the project's sources with
+// their pdfTeX-only settings left out, and nothing when there are none. A file or
+// folder that can't be read is left as it is: if the document needs it, TeX says so.
+func pdftexRewrites(projectDir string) map[string][]byte {
+	out := map[string][]byte{}
+	_ = filepath.WalkDir(projectDir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() {
+			if p != projectDir && (d.Name() == ".git" || d.Name() == ".refract") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		switch strings.ToLower(filepath.Ext(p)) {
+		case ".tex", ".sty", ".cls", ".ltx":
+		default:
+			return nil
+		}
+		if fi, err := d.Info(); err != nil || !fi.Mode().IsRegular() || fi.Size() > maxRewrite {
+			return nil
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return nil
+		}
+		if b, changed := pdftex.Neutralize(b); changed {
+			if rel, err := filepath.Rel(projectDir, p); err == nil {
+				out[filepath.ToSlash(rel)] = b
+			}
+		}
+		return nil
+	})
+	return out
 }
 
 func linkSource(source, dest string) error {

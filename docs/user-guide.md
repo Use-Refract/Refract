@@ -24,7 +24,7 @@ A tour of everything Refract does, in the order you are likely to need it. Short
 
 **Import** an existing project as a .zip (from Overleaf, Prism or anywhere else) or a folder, or drop it on the page. Imports are limited to 200 MB and 5,000 files, and can't write outside the project.
 
-> **Coming from Overleaf?** Refract compiles with XeLaTeX (through Tectonic), while Overleaf uses pdfLaTeX by default. Refract's project checks point out what won't work and how to fix it: packages that need shell escape, fonts missing from the project, or pdfTeX-only settings such as `\pdfminorversion=7` (delete them, or wrap them in `\ifdefined\pdfminorversion … \fi`).
+> **Coming from Overleaf?** Refract compiles with XeLaTeX (through Tectonic), while Overleaf uses pdfLaTeX by default. Refract ignores the usual pdfTeX-only lines, such as `\pdfoutput=1` or `\pdfminorversion=7`, when it compiles; your files keep them, so they still work on Overleaf and arXiv. The project checks point out what won't work and how to fix it: packages that need shell escape, fonts missing from the project, or other pdfTeX-only settings.
 
 **Delete** a project and it moves to the trash. Restore it within 30 days, or delete it for good from there.
 
