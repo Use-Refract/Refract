@@ -7,6 +7,7 @@ Notable changes to Refract. The format follows [Keep a Changelog](https://keepac
 ### Fixed
 
 - Searching the PDF no longer pulls you back to the match when you scroll away while its page is still loading.
+- Changing page or scrolling in the PDF at the moment a recompiled document replaces it is no longer undone.
 
 ## [1.0.0] - 2026-12-18
 
