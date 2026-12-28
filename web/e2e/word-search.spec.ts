@@ -266,3 +266,62 @@ test('word count preferences reuse cached included files', async ({ page, reques
   await expect(outline.getByText('Document: 3 words', { exact: true })).toBeAttached()
   expect(reads).toBe(initialReads)
 })
+
+test('PDF search does not pull back someone who scrolled away while the match was loading', async ({
+  page,
+  request,
+}) => {
+  // Page 2 learns that it is near the view late, as on a slow computer: its matches come after the jump.
+  await page.addInitScript(() => {
+    const Native = window.IntersectionObserver
+    // Held batches are delivered in the order they came: the last one says whether the page is in view.
+    const shown = new Promise<void>((resolve) => {
+      ;(window as { showPage2?: () => void }).showPage2 = resolve
+    })
+    window.IntersectionObserver = class extends Native {
+      constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        super((entries, observer) => {
+          const late = (entries[0].target as HTMLElement).dataset.page === '2'
+          if (!late) return callback(entries, observer)
+          void shown.then(() => callback(entries, observer))
+        }, options)
+      }
+    }
+  })
+  await project(page, request, {
+    'main.tex': String.raw`\documentclass{article}
+\begin{document}
+Needle first page.
+\newpage
+Needle second page.
+\end{document}`,
+  })
+  await page.getByRole('button', { name: 'Compile', exact: true }).click()
+  const viewer = page.getByRole('region', { name: 'PDF preview', exact: true })
+  const show = viewer.getByRole('button', { name: 'Search PDF', exact: true })
+  await expect(show).toBeEnabled({ timeout: 90_000 })
+  await show.click()
+  const search = viewer.getByRole('search', { name: 'Search PDF', exact: true })
+  const input = search.getByRole('textbox', { name: 'Find in PDF', exact: true })
+  await input.fill('needle')
+  await expect(search.getByRole('status')).toHaveText('1 of 2')
+  await input.press('Enter')
+  await expect(search.getByRole('status')).toHaveText('2 of 2')
+  const scroller = viewer.locator('.overflow-auto')
+  await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+  // Up a little, with page 2 still in view: a page out of view draws no matches to wait for.
+  const readingAt = await scroller.evaluate((el) => {
+    el.scrollTop -= 100
+    return el.scrollTop
+  })
+  await page.evaluate(() => {
+    ;(window as { showPage2?: () => void }).showPage2!()
+  })
+  await expect(viewer.locator('[data-page="2"] [data-pdf-search-hit][data-active="true"]').first()).toBeAttached()
+  await page.waitForTimeout(300)
+  expect(await scroller.evaluate((el) => el.scrollTop)).toBe(readingAt)
+  // Asking for a match again still goes to it.
+  await input.press('Enter')
+  await input.press('Enter')
+  await expect(viewer.locator('[data-page="2"] [data-pdf-search-hit][data-active="true"]').first()).toBeInViewport()
+})
