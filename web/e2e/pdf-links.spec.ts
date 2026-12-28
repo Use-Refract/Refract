@@ -226,3 +226,49 @@ Third occurrence \cite{example}.
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-page="2"] a[data-pdf-destination="cite.example"]')).toBeInViewport()
 })
+
+test('a page jump made as the recompiled PDF arrives is not undone', async ({ page, request }) => {
+  const project = await (await request.post('/api/projects', { headers, data: { name: 'Reload scroll' } })).json()
+  const source = String.raw`\documentclass{article}
+\begin{document}
+First page.
+\newpage
+Second page.
+\newpage
+Third page.
+\end{document}`
+  await request.put(`/api/projects/${project.id}/file?path=main.tex`, { headers, data: source })
+  await request.patch(`/api/projects/${project.id}`, { headers, data: { main_file: 'main.tex' } })
+  await page.goto(`/p/${project.id}`)
+  await compile(page)
+  const scroller = page.locator('[data-page="1"]').locator('..')
+  // The viewer reads the scroll position when the new PDF has loaded, to restore it once the new
+  // layout exists. Scroll right after that read, where a person's jump can land by chance.
+  await scroller.evaluate((el) => {
+    const native = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollLeft')!
+    Object.defineProperty(el, 'scrollLeft', {
+      configurable: true,
+      get() {
+        delete (el as { scrollLeft?: number }).scrollLeft
+        queueMicrotask(() => {
+          el.scrollTop = el.scrollHeight
+          el.dataset.jumpedTo = String(el.scrollTop)
+        })
+        return native.get!.call(el)
+      },
+      set(value) {
+        native.set!.call(el, value)
+      },
+    })
+  })
+  await request.put(`/api/projects/${project.id}/file?path=main.tex`, {
+    headers,
+    data: source.replace('Third page.', 'Third page, revised.'),
+  })
+  await page.getByRole('button', { name: 'Compile', exact: true }).click()
+  // Set once the new PDF has loaded; the restore runs right after.
+  await expect(scroller).toHaveAttribute('data-jumped-to', /^[1-9]/, { timeout: 90_000 })
+  const jumpedTo = Number(await scroller.getAttribute('data-jumped-to'))
+  expect(await scroller.evaluate((el) => el.scrollTop)).toBe(jumpedTo)
+  await expect(page.locator('[data-page="3"] .textLayer')).toContainText('revised')
+})
