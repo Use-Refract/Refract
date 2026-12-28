@@ -1,7 +1,15 @@
 // Run with: node --test web/src/lib/outline.test.ts
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildOutline, currentHeading, depths, headingsIn, OutlineCache, resolveInclude } from './outline.ts'
+import {
+  buildOutline,
+  currentHeading,
+  depths,
+  headingsIn,
+  OutlineCache,
+  resolveInclude,
+  sectionLines,
+} from './outline.ts'
 import { defaultRules } from './wordcount.ts'
 
 const reader = (files: Record<string, string>) => async (p: string) => files[p] ?? null
@@ -275,4 +283,36 @@ test('lines are counted from the top of each file, past masked text and includes
     { line: 9, index: 2 },
     { line: 10, index: 3 },
   ])
+})
+
+test('sectionLines: nesting, starred headings, blank ends, comments, verbatim and the end of the document', () => {
+  const src = [
+    '\\begin{document}', // 1
+    '\\section{One}',
+    'Text',
+    '\\subsection*{Inner}',
+    'More',
+    '% \\section{Commented}',
+    '\\begin{verbatim}',
+    '\\section{Literal}',
+    '\\end{verbatim}',
+    '', // 10
+    '\\section{Empty}',
+    '',
+    '\\section{Last}',
+    'End',
+    '',
+    '\\end{document}',
+    'ignored',
+  ].join('\n')
+  assert.deepEqual(sectionLines(src), [
+    { line: 2, last: 9 },
+    { line: 4, last: 9 },
+    { line: 13, last: 14 },
+  ])
+  assert.deepEqual(sectionLines('\\part{P}\n\\chapter{C}\nText'), [
+    { line: 1, last: 3 },
+    { line: 2, last: 3 },
+  ])
+  assert.deepEqual(sectionLines('No headings\n'), [])
 })

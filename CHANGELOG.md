@@ -4,6 +4,10 @@ Notable changes to Refract. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+### Added
+
+- **Fold sections in the editor**, from `\part` to `\paragraph`: click the arrow beside a heading, or use **Fold all sections** and **Unfold all sections** in the command palette. Going to an error, a search result or a place in the PDF opens the section it is in. Folding never changes the file.
+
 ### Fixed
 
 - Changing page or scrolling in the PDF at the moment a recompiled document replaces it is no longer undone.
