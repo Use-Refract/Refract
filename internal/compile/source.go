@@ -55,13 +55,7 @@ func stageSource(projectDir, mainFile, setup string, rewritten map[string][]byte
 					return err
 				}
 			}
-			// A leading UTF-8 BOM must not move into the middle of the line
-			// when setup is prepended. Leave the original file untouched.
-			b = bytes.TrimPrefix(b, []byte{0xef, 0xbb, 0xbf})
-			// No newline is inserted: the original source's line numbers stay
-			// unchanged, including diagnostics and SyncTeX.
-			prefix := strings.ReplaceAll(setup, "\n", " ") + " "
-			return os.WriteFile(dest, append([]byte(prefix), b...), 0o600)
+			return os.WriteFile(dest, withSetup(setup, b), 0o600)
 		}
 		if changed {
 			return os.WriteFile(dest, b, 0o600)
@@ -96,6 +90,16 @@ func stageSource(projectDir, mainFile, setup string, rewritten map[string][]byte
 	}
 	ok = true
 	return stage, nil
+}
+
+// withSetup puts setup before the main file's source b.
+func withSetup(setup string, b []byte) []byte {
+	// A leading UTF-8 BOM must not move into the middle of the line
+	// when setup is prepended. Leave the original file untouched.
+	b = bytes.TrimPrefix(b, []byte{0xef, 0xbb, 0xbf})
+	// No newline is inserted: the original source's line numbers stay
+	// unchanged, including diagnostics and SyncTeX.
+	return append([]byte(strings.ReplaceAll(setup, "\n", " ")+" "), b...)
 }
 
 // maxRewrite is the largest source looked at for pdfTeX-only settings: they sit
@@ -165,7 +169,14 @@ func linkSource(source, dest string) error {
 // Restore original source paths before deleting the temporary snapshot. name
 // is a file directly in dir, the build folder, and is rewritten through it.
 func restoreSyncPaths(dir *dirHandle, name, stage, projectDir string) error {
-	in, err := openIn(dir, name)
+	return copySyncPaths(dir, dir, name, stage, projectDir, 0)
+}
+
+// copySyncPaths writes to the folder to the SyncTeX file name of the folder
+// from, with the paths inside stage turned into the project's. More than limit
+// bytes of uncompressed data is errOutputTooLarge; 0 is no limit.
+func copySyncPaths(from, to *dirHandle, name, stage, projectDir string, limit int64) error {
+	in, err := openIn(from, name)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -187,15 +198,19 @@ func restoreSyncPaths(dir *dirHandle, name, stage, projectDir string) error {
 		return err
 	}
 	tmp := ".synctex-" + rand.Text()
-	out, err := createIn(dir, tmp)
+	out, err := createIn(to, tmp)
 	if err != nil {
 		return err
 	}
-	defer removeIn(dir, tmp)
+	defer removeIn(to, tmp)
 	defer out.Close()
 	zw := gzip.NewWriter(out)
 	defer zw.Close()
-	scan := bufio.NewScanner(zr)
+	var data io.Reader = zr
+	if limit > 0 {
+		data = &cappedReader{r: zr, left: limit}
+	}
+	scan := bufio.NewScanner(data)
 	scan.Buffer(make([]byte, 64<<10), 1<<20)
 	for scan.Scan() {
 		line := scan.Text()
@@ -226,5 +241,29 @@ func restoreSyncPaths(dir *dirHandle, name, stage, projectDir string) error {
 	}
 	zr.Close()
 	in.Close()
-	return renameIn(dir, tmp, name)
+	return renameIn(to, tmp, name)
+}
+
+// errOutputTooLarge means a compile wrote more than Refract takes back.
+var errOutputTooLarge = errors.New("the compile's output is too large")
+
+// cappedReader reads up to left bytes, and fails with errOutputTooLarge if
+// there are more: unlike io.LimitReader, it never passes a cut file as whole.
+type cappedReader struct {
+	r    io.Reader
+	left int64
+}
+
+func (c *cappedReader) Read(p []byte) (int, error) {
+	if int64(len(p)) > c.left+1 {
+		p = p[:c.left+1]
+	}
+	n, err := c.r.Read(p)
+	if int64(n) > c.left {
+		n = int(c.left)
+		c.left = 0
+		return n, errOutputTooLarge
+	}
+	c.left -= int64(n)
+	return n, err
 }
